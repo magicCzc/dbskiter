@@ -169,6 +169,9 @@ def check_deleted_file_references() -> list:
         # 跳过 node_modules, venv 等
         if any(p in md_file.parts for p in ("node_modules", ".venv", "venv", "site")):
             continue
+        # CHANGELOG/HISTORY 是历史记录, 引用旧文件是正常行为
+        if md_file.name in ("CHANGELOG.md", "HISTORY.md"):
+            continue
 
         content = read_file(md_file)
         for deleted_file, replacement in known_deleted.items():
