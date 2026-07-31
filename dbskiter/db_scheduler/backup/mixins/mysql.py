@@ -7,6 +7,7 @@ Auto-extracted from manager.py.
 import logging
 import os
 import subprocess
+
 logger = logging.getLogger(__name__)
 from datetime import date, datetime
 from typing import List, Dict, Any, Optional
@@ -29,18 +30,10 @@ class MySQLBackupMixin:
         output_file = os.path.join(output_dir, f"{backup_id}.sql")
 
         if self._has_native_tool("mysqldump"):
-            return self._mysql_native_dump(
-                output_file, backup_id, include_schema, compress
-            )
+            return self._mysql_native_dump(output_file, backup_id, include_schema, compress)
 
-        logger.warning(
-            "mysqldump 不可用, 使用分页降级方案。"
-            "大数据量备份建议安装 mysqldump。"
-        )
-        return self._mysql_fallback_dump(
-            output_file, backup_id, include_schema, compress
-        )
-
+        logger.warning("mysqldump 不可用, 使用分页降级方案。" "大数据量备份建议安装 mysqldump。")
+        return self._mysql_fallback_dump(output_file, backup_id, include_schema, compress)
 
     def _mysql_table_backup(
         self,
@@ -54,18 +47,10 @@ class MySQLBackupMixin:
         output_file = os.path.join(output_dir, f"{backup_id}.sql")
 
         if self._has_native_tool("mysqldump"):
-            return self._mysql_native_dump(
-                output_file, backup_id, include_schema, False, tables=[table]
-            )
+            return self._mysql_native_dump(output_file, backup_id, include_schema, False, tables=[table])
 
-        logger.warning(
-            "mysqldump 不可用, 使用分页降级方案。"
-            "大数据量备份建议安装 mysqldump。"
-        )
-        return self._mysql_fallback_dump(
-            output_file, backup_id, include_schema, False, tables=[table]
-        )
-
+        logger.warning("mysqldump 不可用, 使用分页降级方案。" "大数据量备份建议安装 mysqldump。")
+        return self._mysql_fallback_dump(output_file, backup_id, include_schema, False, tables=[table])
 
     def _mysql_native_dump(
         self,
@@ -151,7 +136,6 @@ class MySQLBackupMixin:
                 os.remove(output_file)
             return self._error(backup_id, f"mysqldump 失败: {stderr}")
 
-
     def _mysql_fallback_dump(
         self,
         output_file: str,
@@ -174,9 +158,7 @@ class MySQLBackupMixin:
                 f.write(f"-- MySQL Backup (fallback): {backup_id}\n")
                 f.write(f"-- Generated: {datetime.now().isoformat()}\n")
                 f.write("-- NOTE: This backup was created using Python fallback.\n")
-                f.write(
-                    "--       For production use, install mysqldump.\n\n"
-                )
+                f.write("--       For production use, install mysqldump.\n\n")
                 f.write("SET FOREIGN_KEY_CHECKS=0;\n\n")
 
                 for table in target_tables:
@@ -184,18 +166,12 @@ class MySQLBackupMixin:
                     f.write(f"\n-- Table: {safe_table}\n")
 
                     if include_schema:
-                        schema_result = self.connector.execute(
-                            f"SHOW CREATE TABLE `{safe_table}`"
-                        )
+                        schema_result = self.connector.execute(f"SHOW CREATE TABLE `{safe_table}`")
                         if schema_result.rows:
-                            f.write(
-                                f"DROP TABLE IF EXISTS `{safe_table}`;\n"
-                            )
+                            f.write(f"DROP TABLE IF EXISTS `{safe_table}`;\n")
                             f.write(schema_result.rows[0][1] + ";\n\n")
 
-                    row_count = self._write_mysql_table_data(
-                        f, safe_table
-                    )
+                    row_count = self._write_mysql_table_data(f, safe_table)
                     f.write(f"-- End of table: {safe_table} ({row_count} rows)\n")
 
                 f.write("\nSET FOREIGN_KEY_CHECKS=1;\n")
@@ -222,10 +198,7 @@ class MySQLBackupMixin:
                 os.remove(output_file)
             return self._error(backup_id, f"分页备份失败: {exc}")
 
-
-    def _write_mysql_table_data(
-        self, file_handle, table: str
-    ) -> int:
+    def _write_mysql_table_data(self, file_handle, table: str) -> int:
         """
         分页写入单表数据, 返回写入行数
 
@@ -242,23 +215,18 @@ class MySQLBackupMixin:
         safe_table = self._quote_table_name(table)
 
         while True:
-            result = self.connector.execute(
-                f"SELECT * FROM {safe_table} LIMIT {batch_size} OFFSET {offset}"
-            )
+            result = self.connector.execute(f"SELECT * FROM {safe_table} LIMIT {batch_size} OFFSET {offset}")
             if not result.rows:
                 break
 
             for row in result.rows:
                 values = [self._escape_mysql_value(v) for v in row]
-                file_handle.write(
-                    f"INSERT INTO {safe_table} VALUES ({', '.join(values)});\n"
-                )
+                file_handle.write(f"INSERT INTO {safe_table} VALUES ({', '.join(values)});\n")
                 total_rows += 1
 
             offset += batch_size
 
         return total_rows
-
 
     def _mysql_restore(
         self,
@@ -303,9 +271,7 @@ class MySQLBackupMixin:
                     env=env,
                 )
 
-            duration = int(
-                (datetime.now() - start_time).total_seconds() * 1000
-            )
+            duration = int((datetime.now() - start_time).total_seconds() * 1000)
             file_size = os.path.getsize(backup_file)
 
             # 清理临时文件
@@ -329,7 +295,6 @@ class MySQLBackupMixin:
     # =====================================================================
     # PostgreSQL 实现
     # =====================================================================
-
 
     @staticmethod
     def _escape_mysql_value(
@@ -361,5 +326,3 @@ class MySQLBackupMixin:
             escaped = value.replace("\\", "\\\\").replace("'", "\\'")
             return f"'{escaped}'"
         return f"'{str(value)}'"
-
-

@@ -7,6 +7,7 @@ Auto-extracted from manager.py.
 import logging
 import os
 import subprocess
+
 logger = logging.getLogger(__name__)
 from datetime import date, datetime
 from typing import List, Dict, Any, Optional
@@ -29,18 +30,10 @@ class OracleBackupMixin:
         output_file = os.path.join(output_dir, f"{backup_id}.sql")
 
         if self._has_native_tool("exp"):
-            return self._oracle_native_dump(
-                output_file, backup_id, include_schema, compress
-            )
+            return self._oracle_native_dump(output_file, backup_id, include_schema, compress)
 
-        logger.warning(
-            "Oracle exp 不可用, 使用分页降级方案。"
-            "大数据量备份建议安装 Oracle Client。"
-        )
-        return self._oracle_fallback_dump(
-            output_file, backup_id, include_schema, compress
-        )
-
+        logger.warning("Oracle exp 不可用, 使用分页降级方案。" "大数据量备份建议安装 Oracle Client。")
+        return self._oracle_fallback_dump(output_file, backup_id, include_schema, compress)
 
     def _oracle_table_backup(
         self,
@@ -54,18 +47,10 @@ class OracleBackupMixin:
         output_file = os.path.join(output_dir, f"{backup_id}.sql")
 
         if self._has_native_tool("exp"):
-            return self._oracle_native_dump(
-                output_file, backup_id, include_schema, False, tables=[table]
-            )
+            return self._oracle_native_dump(output_file, backup_id, include_schema, False, tables=[table])
 
-        logger.warning(
-            "Oracle exp 不可用, 使用分页降级方案。"
-            "大数据量备份建议安装 Oracle Client。"
-        )
-        return self._oracle_fallback_dump(
-            output_file, backup_id, include_schema, False, tables=[table]
-        )
-
+        logger.warning("Oracle exp 不可用, 使用分页降级方案。" "大数据量备份建议安装 Oracle Client。")
+        return self._oracle_fallback_dump(output_file, backup_id, include_schema, False, tables=[table])
 
     def _oracle_restore(
         self,
@@ -104,14 +89,9 @@ class OracleBackupMixin:
             )
 
             if result.returncode != 0:
-                return self._error(
-                    backup_id,
-                    f"Oracle imp 恢复失败: {result.stderr or result.stdout}"
-                )
+                return self._error(backup_id, f"Oracle imp 恢复失败: {result.stderr or result.stdout}")
 
-            duration = int(
-                (datetime.now() - start_time).total_seconds() * 1000
-            )
+            duration = int((datetime.now() - start_time).total_seconds() * 1000)
             return BackupResult(
                 success=True,
                 backup_id=backup_id,
@@ -121,44 +101,36 @@ class OracleBackupMixin:
             )
 
         except FileNotFoundError:
-            return self._error(
-                backup_id, "Oracle imp 工具未找到。请安装 Oracle Client。"
-            )
+            return self._error(backup_id, "Oracle imp 工具未找到。请安装 Oracle Client。")
         except Exception as exc:
             return self._error(backup_id, f"Oracle 恢复失败: {exc}")
-
 
     def _get_oracle_tables(self) -> List[str]:
         """获取 Oracle 数据库所有表名"""
         try:
-            result = self.connector.execute(
-                "SELECT table_name FROM user_tables ORDER BY table_name"
-            )
+            result = self.connector.execute("SELECT table_name FROM user_tables ORDER BY table_name")
             if result and result.rows:
-                return [row[0] if not isinstance(row, dict) else row.get("table_name", "")
-                        for row in result.rows]
+                return [row[0] if not isinstance(row, dict) else row.get("table_name", "") for row in result.rows]
         except Exception:
             pass
         return []
-
 
     def _get_oracle_table_schema(self, table: str) -> str:
         """获取 Oracle 表 DDL"""
         try:
             safe_table = self._safe_table_name(table)
-            result = self.connector.execute(
-                f"SELECT DBMS_METADATA.GET_DDL('TABLE', '{safe_table}') FROM DUAL"
-            )
+            result = self.connector.execute(f"SELECT DBMS_METADATA.GET_DDL('TABLE', '{safe_table}') FROM DUAL")
             if result and result.rows:
                 row = result.rows[0]
-                ddl = row[0] if not isinstance(row, dict) else row.get(
-                    "DBMS_METADATA.GET_DDL('TABLE', '" + safe_table + "')", ""
+                ddl = (
+                    row[0]
+                    if not isinstance(row, dict)
+                    else row.get("DBMS_METADATA.GET_DDL('TABLE', '" + safe_table + "')", "")
                 )
                 return ddl or f"-- Oracle DDL for {table} unavailable"
         except Exception:
             pass
         return f"-- Oracle DDL for {table}"
-
 
     @staticmethod
     def _quote_oracle_table(
@@ -166,7 +138,6 @@ class OracleBackupMixin:
     ) -> str:
         """Oracle 表名加双引号"""
         return f'"{table}"'
-
 
     @staticmethod
     def _escape_oracle_value(
@@ -190,5 +161,3 @@ class OracleBackupMixin:
     # ============================================================
     # SQL Server 备份方法
     # ============================================================
-
-

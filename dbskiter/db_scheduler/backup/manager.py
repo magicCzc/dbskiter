@@ -37,6 +37,7 @@ logger = logging.getLogger(__name__)
 # 审计支持（可选导入，失败不阻断）
 try:
     from dbskiter.sql_master.audit_logger import AuditLogger, OperationStatus, StorageBackend
+
     _HAS_AUDIT = True
 except ImportError:
     _HAS_AUDIT = False
@@ -104,10 +105,7 @@ class BackupManager(
         if not _HAS_AUDIT:
             return None
         try:
-            audit_path = os.getenv(
-                "DBSKITER_AUDIT_PATH",
-                str(Path.home() / ".dbskiter" / "audit" / "audit.db")
-            )
+            audit_path = os.getenv("DBSKITER_AUDIT_PATH", str(Path.home() / ".dbskiter" / "audit" / "audit.db"))
             Path(audit_path).parent.mkdir(parents=True, exist_ok=True)
             backend_str = os.getenv("DBSKITER_AUDIT_BACKEND", "sqlite")
             backend = StorageBackend(backend_str)
@@ -142,7 +140,7 @@ class BackupManager(
                     "file_size": file_size,
                     "error": error,
                     "dialect": self.dialect,
-                }
+                },
             )
         except Exception:
             pass
@@ -176,68 +174,46 @@ class BackupManager(
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         backup_id = f"{db_name}_full_{timestamp}"
 
-        logger.info(
-            f"开始全量备份 [dialect={self.dialect}, backup_id={backup_id}]"
-        )
+        logger.info(f"开始全量备份 [dialect={self.dialect}, backup_id={backup_id}]")
 
         try:
             if self.dialect in ("mysql", "mysql+pymysql"):
-                result = self._mysql_full_backup(
-                    output_dir, backup_id, timestamp, compress, include_schema
-                )
+                result = self._mysql_full_backup(output_dir, backup_id, timestamp, compress, include_schema)
             elif "postgresql" in self.dialect:
-                result = self._pg_full_backup(
-                    output_dir, backup_id, timestamp, compress, include_schema
-                )
+                result = self._pg_full_backup(output_dir, backup_id, timestamp, compress, include_schema)
             elif self.dialect in ("sqlite", "sqlite3"):
-                result = self._sqlite_full_backup(
-                    output_dir, backup_id, timestamp, compress
-                )
+                result = self._sqlite_full_backup(output_dir, backup_id, timestamp, compress)
             elif "clickhouse" in self.dialect:
-                result = self._clickhouse_full_backup(
-                    output_dir, backup_id, timestamp, compress, include_schema
-                )
+                result = self._clickhouse_full_backup(output_dir, backup_id, timestamp, compress, include_schema)
             elif "oracle" in self.dialect:
-                result = self._oracle_full_backup(
-                    output_dir, backup_id, timestamp, compress, include_schema
-                )
+                result = self._oracle_full_backup(output_dir, backup_id, timestamp, compress, include_schema)
             elif "mssql" in self.dialect or "sqlserver" in self.dialect:
-                result = self._mssql_full_backup(
-                    output_dir, backup_id, timestamp, compress, include_schema
-                )
+                result = self._mssql_full_backup(output_dir, backup_id, timestamp, compress, include_schema)
             else:
                 # 通用回退：使用 SQL 分页查询备份
-                output_file = os.path.join(
-                    output_dir, f"{backup_id}.sql"
-                )
-                result = self._generic_fallback_backup(
-                    output_file, backup_id, include_schema, compress
-                )
+                output_file = os.path.join(output_dir, f"{backup_id}.sql")
+                result = self._generic_fallback_backup(output_file, backup_id, include_schema, compress)
 
             if result.success:
                 self._write_checksum(result.file_path)
-                logger.info(
-                    f"全量备份完成 [backup_id={backup_id}, "
-                    f"size={self._human_size(result.file_size)}]"
-                )
+                logger.info(f"全量备份完成 [backup_id={backup_id}, " f"size={self._human_size(result.file_size)}]")
             else:
-                logger.error(
-                    f"全量备份失败 [backup_id={backup_id}, error={result.error}]"
-                )
+                logger.error(f"全量备份失败 [backup_id={backup_id}, error={result.error}]")
 
             self._record_backup_audit(
-                "backup_full", backup_id,
+                "backup_full",
+                backup_id,
                 "EXECUTED" if result.success else "FAILED",
-                result.file_path, result.file_size, result.error or ""
+                result.file_path,
+                result.file_size,
+                result.error or "",
             )
             return result
 
         except Exception as exc:
             logger.exception(f"全量备份异常 [backup_id={backup_id}]")
             err_result = self._error(backup_id, f"备份异常: {exc}")
-            self._record_backup_audit(
-                "backup_full", backup_id, "FAILED", "", 0, str(exc)
-            )
+            self._record_backup_audit("backup_full", backup_id, "FAILED", "", 0, str(exc))
             return err_result
 
     def backup_table(
@@ -266,68 +242,46 @@ class BackupManager(
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         backup_id = f"{db_name}_table_{safe_table}_{timestamp}"
 
-        logger.info(
-            f"开始单表备份 [table={safe_table}, backup_id={backup_id}]"
-        )
+        logger.info(f"开始单表备份 [table={safe_table}, backup_id={backup_id}]")
 
         try:
             if self.dialect in ("mysql", "mysql+pymysql"):
-                result = self._mysql_table_backup(
-                    safe_table, output_dir, backup_id, timestamp, include_schema
-                )
+                result = self._mysql_table_backup(safe_table, output_dir, backup_id, timestamp, include_schema)
             elif "postgresql" in self.dialect:
-                result = self._pg_table_backup(
-                    safe_table, output_dir, backup_id, timestamp, include_schema
-                )
+                result = self._pg_table_backup(safe_table, output_dir, backup_id, timestamp, include_schema)
             elif self.dialect in ("sqlite", "sqlite3"):
-                result = self._sqlite_table_backup(
-                    safe_table, output_dir, backup_id, timestamp
-                )
+                result = self._sqlite_table_backup(safe_table, output_dir, backup_id, timestamp)
             elif "clickhouse" in self.dialect:
-                result = self._clickhouse_table_backup(
-                    safe_table, output_dir, backup_id, timestamp, include_schema
-                )
+                result = self._clickhouse_table_backup(safe_table, output_dir, backup_id, timestamp, include_schema)
             elif "oracle" in self.dialect:
-                result = self._oracle_table_backup(
-                    safe_table, output_dir, backup_id, timestamp, include_schema
-                )
+                result = self._oracle_table_backup(safe_table, output_dir, backup_id, timestamp, include_schema)
             elif "mssql" in self.dialect or "sqlserver" in self.dialect:
-                result = self._mssql_table_backup(
-                    safe_table, output_dir, backup_id, timestamp, include_schema
-                )
+                result = self._mssql_table_backup(safe_table, output_dir, backup_id, timestamp, include_schema)
             else:
                 # 通用回退：使用 SQL 分页查询备份单表
-                output_file = os.path.join(
-                    output_dir, f"{backup_id}.sql"
-                )
-                result = self._generic_fallback_backup(
-                    output_file, backup_id, include_schema, True, [safe_table]
-                )
+                output_file = os.path.join(output_dir, f"{backup_id}.sql")
+                result = self._generic_fallback_backup(output_file, backup_id, include_schema, True, [safe_table])
 
             if result.success:
                 self._write_checksum(result.file_path)
-                logger.info(
-                    f"单表备份完成 [table={safe_table}, backup_id={backup_id}]"
-                )
+                logger.info(f"单表备份完成 [table={safe_table}, backup_id={backup_id}]")
             else:
-                logger.error(
-                    f"单表备份失败 [table={safe_table}, backup_id={backup_id}, "
-                    f"error={result.error}]"
-                )
+                logger.error(f"单表备份失败 [table={safe_table}, backup_id={backup_id}, " f"error={result.error}]")
 
             self._record_backup_audit(
-                "backup_table", backup_id,
+                "backup_table",
+                backup_id,
                 "EXECUTED" if result.success else "FAILED",
-                result.file_path, result.file_size, result.error or ""
+                result.file_path,
+                result.file_size,
+                result.error or "",
             )
             return result
 
         except Exception as exc:
             logger.exception(f"单表备份异常 [table={safe_table}]")
             err_result = self._error(backup_id, f"备份异常: {exc}")
-            self._record_backup_audit(
-                "backup_table", backup_id, "FAILED", "", 0, str(exc)
-            )
+            self._record_backup_audit("backup_table", backup_id, "FAILED", "", 0, str(exc))
             return err_result
 
     def backup_tables(
@@ -405,9 +359,7 @@ class BackupManager(
             BackupResult: 验证结果, success=True表示文件完好
         """
         if not os.path.exists(backup_file):
-            return self._error(
-                os.path.basename(backup_file), "备份文件不存在"
-            )
+            return self._error(os.path.basename(backup_file), "备份文件不存在")
 
         checksum_file = backup_file + ".sha256"
         if not os.path.exists(checksum_file):
@@ -461,75 +413,53 @@ class BackupManager(
         # 只读模式检查: 恢复操作涉及写操作, 必须在非只读模式下执行
         if self._is_readonly():
             return self._error(
-                os.path.basename(backup_file),
-                "当前处于只读模式, 恢复操作被拒绝。"
-                "如需执行恢复, 请先关闭只读模式。"
+                os.path.basename(backup_file), "当前处于只读模式, 恢复操作被拒绝。" "如需执行恢复, 请先关闭只读模式。"
             )
 
         if not os.path.exists(backup_file):
-            return self._error(
-                os.path.basename(backup_file), "备份文件不存在"
-            )
+            return self._error(os.path.basename(backup_file), "备份文件不存在")
 
         backup_id = os.path.basename(backup_file)
         start_time = datetime.now()
 
-        logger.warning(
-            f"开始恢复数据库 [backup={backup_id}, "
-            f"target={target_database or 'default'}]"
-        )
+        logger.warning(f"开始恢复数据库 [backup={backup_id}, " f"target={target_database or 'default'}]")
 
         try:
             if self.dialect in ("mysql", "mysql+pymysql"):
-                result = self._mysql_restore(
-                    backup_file, target_database, backup_id, start_time
-                )
+                result = self._mysql_restore(backup_file, target_database, backup_id, start_time)
             elif "postgresql" in self.dialect:
-                result = self._pg_restore(
-                    backup_file, target_database, backup_id, start_time
-                )
+                result = self._pg_restore(backup_file, target_database, backup_id, start_time)
             elif self.dialect in ("sqlite", "sqlite3"):
-                result = self._sqlite_restore(
-                    backup_file, backup_id, start_time
-                )
+                result = self._sqlite_restore(backup_file, backup_id, start_time)
             elif "clickhouse" in self.dialect:
-                result = self._clickhouse_restore(
-                    backup_file, backup_id, start_time
-                )
+                result = self._clickhouse_restore(backup_file, backup_id, start_time)
             elif "oracle" in self.dialect:
-                result = self._oracle_restore(
-                    backup_file, backup_id, start_time
-                )
+                result = self._oracle_restore(backup_file, backup_id, start_time)
             elif "mssql" in self.dialect or "sqlserver" in self.dialect:
-                result = self._mssql_restore(
-                    backup_file, backup_id, start_time
-                )
+                result = self._mssql_restore(backup_file, backup_id, start_time)
             else:
                 # 通用回退：逐行执行 SQL 文件中的语句
-                result = self._generic_restore(
-                    backup_file, backup_id, start_time
-                )
+                result = self._generic_restore(backup_file, backup_id, start_time)
 
             if result.success:
                 logger.info(f"恢复完成 [backup={backup_id}]")
             else:
-                logger.error(
-                    f"恢复失败 [backup={backup_id}, error={result.error}]"
-                )
+                logger.error(f"恢复失败 [backup={backup_id}, error={result.error}]")
 
             self._record_backup_audit(
-                "restore", backup_id,
+                "restore",
+                backup_id,
                 "EXECUTED" if result.success else "FAILED",
-                backup_file, result.file_size, result.error or ""
+                backup_file,
+                result.file_size,
+                result.error or "",
             )
             return result
 
         except Exception as exc:
             logger.exception(f"恢复异常 [backup={backup_id}]")
             err_result = self._error(backup_id, f"恢复异常: {exc}")
-            self._record_backup_audit(
-                "restore", backup_id, "FAILED", backup_file, 0, str(exc)
-            )
+            self._record_backup_audit("restore", backup_id, "FAILED", backup_file, 0, str(exc))
             return err_result
 
     def delete_backup(self, backup_file: str) -> bool:
@@ -554,16 +484,17 @@ class BackupManager(
             if deleted:
                 logger.info(f"备份已删除: {backup_file}")
             self._record_backup_audit(
-                "delete", os.path.basename(backup_file),
+                "delete",
+                os.path.basename(backup_file),
                 "EXECUTED" if deleted else "FAILED",
-                backup_file, 0, "" if deleted else "文件不存在"
+                backup_file,
+                0,
+                "" if deleted else "文件不存在",
             )
             return deleted
         except Exception as exc:
             logger.error(f"删除备份失败 [{backup_file}]: {exc}")
-            self._record_backup_audit(
-                "delete", os.path.basename(backup_file), "FAILED", backup_file, 0, str(exc)
-            )
+            self._record_backup_audit("delete", os.path.basename(backup_file), "FAILED", backup_file, 0, str(exc))
             return False
 
     # =====================================================================
@@ -613,14 +544,9 @@ class BackupManager(
             )
 
             if result.returncode != 0:
-                return self._error(
-                    backup_id,
-                    f"Oracle exp 备份失败: {result.stderr or result.stdout}"
-                )
+                return self._error(backup_id, f"Oracle exp 备份失败: {result.stderr or result.stdout}")
 
-            duration = int(
-                (datetime.now() - start_time).total_seconds() * 1000
-            )
+            duration = int((datetime.now() - start_time).total_seconds() * 1000)
             self._write_checksum(output_file)
             return BackupResult(
                 success=True,
@@ -633,9 +559,7 @@ class BackupManager(
         except subprocess.TimeoutExpired:
             return self._error(backup_id, "Oracle exp 备份超时")
         except FileNotFoundError:
-            return self._error(
-                backup_id, "Oracle exp 工具未找到。请安装 Oracle Client。"
-            )
+            return self._error(backup_id, "Oracle exp 工具未找到。请安装 Oracle Client。")
 
     def _oracle_fallback_dump(
         self,
@@ -649,9 +573,11 @@ class BackupManager(
         start_time = datetime.now()
 
         if tables is None:
-            tables = self._get_generic_table_schema.__wrapped__(self) if hasattr(
-                self._get_generic_table_schema, "__wrapped__"
-            ) else self._get_oracle_tables()
+            tables = (
+                self._get_generic_table_schema.__wrapped__(self)
+                if hasattr(self._get_generic_table_schema, "__wrapped__")
+                else self._get_oracle_tables()
+            )
         elif not tables:
             tables = self._get_oracle_tables()
 
@@ -678,9 +604,7 @@ class BackupManager(
                 compressed = self._gzip_file(output_file)
                 output_file = compressed
 
-            duration = int(
-                (datetime.now() - start_time).total_seconds() * 1000
-            )
+            duration = int((datetime.now() - start_time).total_seconds() * 1000)
             self._write_checksum(output_file)
             return BackupResult(
                 success=True,
@@ -693,9 +617,7 @@ class BackupManager(
         except Exception as exc:
             return self._error(backup_id, f"Oracle 备份异常: {exc}")
 
-    def _write_oracle_table_data(
-        self, file_handle, table: str
-    ) -> int:
+    def _write_oracle_table_data(self, file_handle, table: str) -> int:
         """使用分页查询写入 Oracle 表数据"""
         safe_table = self._quote_oracle_table(table)
         offset = 0
@@ -703,22 +625,16 @@ class BackupManager(
         total_rows = 0
 
         while True:
-            query = (
-                f"SELECT * FROM {safe_table} "
-                f"OFFSET {offset} ROWS FETCH NEXT {batch_size} ROWS ONLY"
-            )
+            query = f"SELECT * FROM {safe_table} " f"OFFSET {offset} ROWS FETCH NEXT {batch_size} ROWS ONLY"
             result = self.connector.execute(query)
             if not result or not result.rows:
                 break
 
             for row in result.rows:
                 values = [self._escape_oracle_value(v) for v in row]
-                file_handle.write(
-                    f"INSERT INTO {safe_table} VALUES ({', '.join(values)});\n"
-                )
+                file_handle.write(f"INSERT INTO {safe_table} VALUES ({', '.join(values)});\n")
                 total_rows += 1
 
             offset += batch_size
 
         return total_rows
-

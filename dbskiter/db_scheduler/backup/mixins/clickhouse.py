@@ -6,6 +6,7 @@ Auto-extracted from manager.py.
 
 import logging
 import os
+
 logger = logging.getLogger(__name__)
 from datetime import date, datetime
 from typing import List, Dict, Any, Optional
@@ -42,30 +43,20 @@ class ClickHouseBackupMixin:
                 f.write(f"-- ClickHouse Backup: {backup_id}\n")
                 f.write(f"-- Generated: {datetime.now().isoformat()}\n")
                 f.write("-- NOTE: ClickHouse backup using Python fallback.\n")
-                f.write(
-                    "--       For production use, consider clickhouse-backup tool.\n\n"
-                )
+                f.write("--       For production use, consider clickhouse-backup tool.\n\n")
 
                 for table in tables:
                     safe_table = self._safe_table_name(table)
                     f.write(f"\n-- Table: {safe_table}\n")
 
                     if include_schema:
-                        schema_result = self.connector.execute(
-                            f"SHOW CREATE TABLE {safe_table}"
-                        )
+                        schema_result = self.connector.execute(f"SHOW CREATE TABLE {safe_table}")
                         if schema_result.rows:
-                            f.write(
-                                f"DROP TABLE IF EXISTS {safe_table};\n"
-                            )
+                            f.write(f"DROP TABLE IF EXISTS {safe_table};\n")
                             f.write(schema_result.rows[0][0] + ";\n\n")
 
-                    row_count = self._write_clickhouse_table_data(
-                        f, safe_table
-                    )
-                    f.write(
-                        f"-- End of table: {safe_table} ({row_count} rows)\n"
-                    )
+                    row_count = self._write_clickhouse_table_data(f, safe_table)
+                    f.write(f"-- End of table: {safe_table} ({row_count} rows)\n")
 
             file_size = os.path.getsize(output_file)
 
@@ -73,9 +64,7 @@ class ClickHouseBackupMixin:
                 output_file = self._gzip_file(output_file)
                 file_size = os.path.getsize(output_file)
 
-            duration = int(
-                (datetime.now() - start_time).total_seconds() * 1000
-            )
+            duration = int((datetime.now() - start_time).total_seconds() * 1000)
             return BackupResult(
                 success=True,
                 backup_id=backup_id,
@@ -90,7 +79,6 @@ class ClickHouseBackupMixin:
             if os.path.exists(output_file):
                 os.remove(output_file)
             return self._error(backup_id, f"ClickHouse 备份失败: {exc}")
-
 
     def _clickhouse_table_backup(
         self,
@@ -111,23 +99,15 @@ class ClickHouseBackupMixin:
                 f.write(f"-- Generated: {datetime.now().isoformat()}\n\n")
 
                 if include_schema:
-                    schema_result = self.connector.execute(
-                        f"SHOW CREATE TABLE {safe_table}"
-                    )
+                    schema_result = self.connector.execute(f"SHOW CREATE TABLE {safe_table}")
                     if schema_result.rows:
-                        f.write(
-                            f"DROP TABLE IF EXISTS {safe_table};\n"
-                        )
+                        f.write(f"DROP TABLE IF EXISTS {safe_table};\n")
                         f.write(schema_result.rows[0][0] + ";\n\n")
 
                 row_count = self._write_clickhouse_table_data(f, safe_table)
-                f.write(
-                    f"-- End of table: {safe_table} ({row_count} rows)\n"
-                )
+                f.write(f"-- End of table: {safe_table} ({row_count} rows)\n")
 
-            duration = int(
-                (datetime.now() - start_time).total_seconds() * 1000
-            )
+            duration = int((datetime.now() - start_time).total_seconds() * 1000)
             return BackupResult(
                 success=True,
                 backup_id=backup_id,
@@ -141,14 +121,9 @@ class ClickHouseBackupMixin:
         except Exception as exc:
             if os.path.exists(output_file):
                 os.remove(output_file)
-            return self._error(
-                backup_id, f"ClickHouse 单表备份失败: {exc}"
-            )
+            return self._error(backup_id, f"ClickHouse 单表备份失败: {exc}")
 
-
-    def _write_clickhouse_table_data(
-        self, file_handle, table: str
-    ) -> int:
+    def _write_clickhouse_table_data(self, file_handle, table: str) -> int:
         """
         分页写入ClickHouse单表数据
 
@@ -162,23 +137,18 @@ class ClickHouseBackupMixin:
         safe_table = self._quote_table_name(table)
 
         while True:
-            result = self.connector.execute(
-                f"SELECT * FROM {safe_table} LIMIT {batch_size} OFFSET {offset}"
-            )
+            result = self.connector.execute(f"SELECT * FROM {safe_table} LIMIT {batch_size} OFFSET {offset}")
             if not result.rows:
                 break
 
             for row in result.rows:
                 values = [self._escape_clickhouse_value(v) for v in row]
-                file_handle.write(
-                    f"INSERT INTO {safe_table} VALUES ({', '.join(values)});\n"
-                )
+                file_handle.write(f"INSERT INTO {safe_table} VALUES ({', '.join(values)});\n")
                 total_rows += 1
 
             offset += batch_size
 
         return total_rows
-
 
     def _clickhouse_restore(
         self,
@@ -212,16 +182,12 @@ class ClickHouseBackupMixin:
                         success_count += 1
                     except Exception as stmt_exc:
                         fail_count += 1
-                        logger.warning(
-                            f"SQL执行跳过: {stmt_exc} [stmt={stmt[:80]}]"
-                        )
+                        logger.warning(f"SQL执行跳过: {stmt_exc} [stmt={stmt[:80]}]")
 
             if input_file != backup_file and os.path.exists(input_file):
                 os.remove(input_file)
 
-            duration = int(
-                (datetime.now() - start_time).total_seconds() * 1000
-            )
+            duration = int((datetime.now() - start_time).total_seconds() * 1000)
             return BackupResult(
                 success=True,
                 backup_id=backup_id,
@@ -236,7 +202,6 @@ class ClickHouseBackupMixin:
     # ============================================================
     # Oracle 备份方法
     # ============================================================
-
 
     @staticmethod
     def _escape_clickhouse_value(
@@ -269,5 +234,3 @@ class ClickHouseBackupMixin:
     # =====================================================================
     # 转义与值处理
     # =====================================================================
-
-

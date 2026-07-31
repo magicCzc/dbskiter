@@ -139,6 +139,7 @@ def _skill_class_diagnose():
     """懒加载 DiagnoseSkill"""
     if "diagnose" not in _SKILL_CACHE:
         from dbskiter.db_diagnose.skill import DiagnoseSkill
+
         _SKILL_CACHE["diagnose"] = DiagnoseSkill
     return _SKILL_CACHE["diagnose"]
 
@@ -147,6 +148,7 @@ def _skill_class_inspector():
     """懒加载 InspectorSkill"""
     if "inspector" not in _SKILL_CACHE:
         from dbskiter.db_inspector.skill import InspectorSkill
+
         _SKILL_CACHE["inspector"] = InspectorSkill
     return _SKILL_CACHE["inspector"]
 

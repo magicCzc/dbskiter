@@ -322,7 +322,7 @@ def init_auth():
         if require:
             raise RuntimeError(
                 "DBSKITER_JWT_SECRET 未设置但 DBSKITER_REQUIRE_JWT_SECRET=1，启动失败。"
-                "请设置强随机密钥：python -c \"import secrets; print(secrets.token_urlsafe(48))\""
+                '请设置强随机密钥：python -c "import secrets; print(secrets.token_urlsafe(48))"'
             )
         print(msg)
 

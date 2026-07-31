@@ -7,6 +7,7 @@ Auto-extracted from manager.py.
 import logging
 import os
 import shutil
+
 logger = logging.getLogger(__name__)
 from datetime import date, datetime
 from typing import List, Dict, Any, Optional
@@ -39,8 +40,7 @@ class SQLiteBackupMixin:
                     for table in tables:
                         safe_table = self._safe_table_name(table)
                         schema_result = self.connector.execute(
-                            f"SELECT sql FROM sqlite_master WHERE type='table' "
-                            f"AND name='{safe_table}'"
+                            f"SELECT sql FROM sqlite_master WHERE type='table' " f"AND name='{safe_table}'"
                         )
                         if schema_result.rows:
                             f.write(f"DROP TABLE IF EXISTS `{safe_table}`;\n")
@@ -71,7 +71,6 @@ class SQLiteBackupMixin:
                 os.remove(output_file)
             return self._error(backup_id, f"SQLite 备份失败: {exc}")
 
-
     def _sqlite_table_backup(
         self,
         table: str,
@@ -90,19 +89,14 @@ class SQLiteBackupMixin:
                 f.write(f"-- Generated: {datetime.now().isoformat()}\n\n")
 
                 schema_result = self.connector.execute(
-                    f"SELECT sql FROM sqlite_master WHERE type='table' "
-                    f"AND name='{safe_table}'"
+                    f"SELECT sql FROM sqlite_master WHERE type='table' " f"AND name='{safe_table}'"
                 )
                 if schema_result.rows:
-                    f.write(
-                        f"DROP TABLE IF EXISTS `{safe_table}`;\n"
-                    )
+                    f.write(f"DROP TABLE IF EXISTS `{safe_table}`;\n")
                     f.write(schema_result.rows[0][0] + ";\n\n")
 
                 row_count = self._write_sqlite_table_data(f, safe_table)
-                f.write(
-                    f"-- End of table: {safe_table} ({row_count} rows)\n"
-                )
+                f.write(f"-- End of table: {safe_table} ({row_count} rows)\n")
 
             duration = int((datetime.now() - start_time).total_seconds() * 1000)
             return BackupResult(
@@ -120,7 +114,6 @@ class SQLiteBackupMixin:
                 os.remove(output_file)
             return self._error(backup_id, f"SQLite 单表备份失败: {exc}")
 
-
     def _write_sqlite_table_data(self, file_handle, table: str) -> int:
         """分页写入SQLite单表数据"""
         total_rows = 0
@@ -129,23 +122,18 @@ class SQLiteBackupMixin:
         safe_table = self._quote_table_name(table)
 
         while True:
-            result = self.connector.execute(
-                f"SELECT * FROM {safe_table} LIMIT {batch_size} OFFSET {offset}"
-            )
+            result = self.connector.execute(f"SELECT * FROM {safe_table} LIMIT {batch_size} OFFSET {offset}")
             if not result.rows:
                 break
 
             for row in result.rows:
                 values = [self._escape_sqlite_value(v) for v in row]
-                file_handle.write(
-                    f"INSERT INTO {safe_table} VALUES ({', '.join(values)});\n"
-                )
+                file_handle.write(f"INSERT INTO {safe_table} VALUES ({', '.join(values)});\n")
                 total_rows += 1
 
             offset += batch_size
 
         return total_rows
-
 
     def _sqlite_restore(
         self,
@@ -181,16 +169,12 @@ class SQLiteBackupMixin:
                         try:
                             self.connector.execute(stmt)
                         except Exception as stmt_exc:
-                            logger.warning(
-                                f"SQL执行跳过: {stmt_exc} [stmt={stmt[:80]}]"
-                            )
+                            logger.warning(f"SQL执行跳过: {stmt_exc} [stmt={stmt[:80]}]")
 
                 if input_file != backup_file and os.path.exists(input_file):
                     os.remove(input_file)
 
-            duration = int(
-                (datetime.now() - start_time).total_seconds() * 1000
-            )
+            duration = int((datetime.now() - start_time).total_seconds() * 1000)
             return BackupResult(
                 success=True,
                 backup_id=backup_id,
@@ -206,7 +190,6 @@ class SQLiteBackupMixin:
     # ClickHouse 实现
     # =====================================================================
 
-
     def _get_sqlite_db_path(self) -> str:
         """获取SQLite数据库文件路径"""
         engine_url = self.connector._connector._engine_url
@@ -214,12 +197,9 @@ class SQLiteBackupMixin:
             return engine_url[10:]
         return engine_url
 
-
     def _get_sqlite_tables(self) -> List[str]:
         """获取SQLite数据库中的所有表名"""
-        result = self.connector.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
-        )
+        result = self.connector.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
         return [row[0] for row in result.rows]
 
     @staticmethod
@@ -250,5 +230,3 @@ class SQLiteBackupMixin:
     # =====================================================================
     # 工具方法
     # =====================================================================
-
-

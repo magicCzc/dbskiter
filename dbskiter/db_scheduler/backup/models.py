@@ -73,4 +73,3 @@ class BackupResult:
             "backup_type": self.backup_type,
             "error": self.error,
         }
-

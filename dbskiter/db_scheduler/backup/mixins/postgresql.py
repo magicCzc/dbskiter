@@ -7,6 +7,7 @@ Auto-extracted from manager.py.
 import logging
 import os
 import subprocess
+
 logger = logging.getLogger(__name__)
 from datetime import date, datetime
 from typing import List, Dict, Any, Optional
@@ -29,18 +30,10 @@ class PostgreSQLBackupMixin:
         output_file = os.path.join(output_dir, f"{backup_id}.sql")
 
         if self._has_native_tool("pg_dump"):
-            return self._pg_native_dump(
-                output_file, backup_id, include_schema, compress
-            )
+            return self._pg_native_dump(output_file, backup_id, include_schema, compress)
 
-        logger.warning(
-            "pg_dump 不可用, 使用分页降级方案。"
-            "大数据量备份建议安装 pg_dump。"
-        )
-        return self._pg_fallback_dump(
-            output_file, backup_id, include_schema, compress
-        )
-
+        logger.warning("pg_dump 不可用, 使用分页降级方案。" "大数据量备份建议安装 pg_dump。")
+        return self._pg_fallback_dump(output_file, backup_id, include_schema, compress)
 
     def _pg_table_backup(
         self,
@@ -54,18 +47,10 @@ class PostgreSQLBackupMixin:
         output_file = os.path.join(output_dir, f"{backup_id}.sql")
 
         if self._has_native_tool("pg_dump"):
-            return self._pg_native_dump(
-                output_file, backup_id, include_schema, False, tables=[table]
-            )
+            return self._pg_native_dump(output_file, backup_id, include_schema, False, tables=[table])
 
-        logger.warning(
-            "pg_dump 不可用, 使用分页降级方案。"
-            "大数据量备份建议安装 pg_dump。"
-        )
-        return self._pg_fallback_dump(
-            output_file, backup_id, include_schema, False, tables=[table]
-        )
-
+        logger.warning("pg_dump 不可用, 使用分页降级方案。" "大数据量备份建议安装 pg_dump。")
+        return self._pg_fallback_dump(output_file, backup_id, include_schema, False, tables=[table])
 
     def _pg_native_dump(
         self,
@@ -137,7 +122,6 @@ class PostgreSQLBackupMixin:
                 os.remove(output_file)
             return self._error(backup_id, f"pg_dump 失败: {stderr}")
 
-
     def _pg_fallback_dump(
         self,
         output_file: str,
@@ -154,34 +138,22 @@ class PostgreSQLBackupMixin:
             with open(output_file, "w", encoding="utf-8") as f:
                 f.write(f"-- PostgreSQL Backup (fallback): {backup_id}\n")
                 f.write(f"-- Generated: {datetime.now().isoformat()}\n")
-                f.write(
-                    "-- NOTE: This backup was created using Python fallback.\n"
-                )
-                f.write(
-                    "--       For production use, install pg_dump.\n\n"
-                )
+                f.write("-- NOTE: This backup was created using Python fallback.\n")
+                f.write("--       For production use, install pg_dump.\n\n")
 
                 for table in target_tables:
                     safe_table = self._safe_table_name(table)
                     f.write(f"\n-- Table: {safe_table}\n")
 
                     if include_schema:
-                        sql = (
-                            f"SELECT pg_catalog.pg_get_tabledef("
-                            f"'{safe_table}'::regclass::oid"
-                            f")"
-                        )
+                        sql = f"SELECT pg_catalog.pg_get_tabledef(" f"'{safe_table}'::regclass::oid" f")"
                         schema_result = self.connector.execute(sql)
                         if schema_result.rows:
-                            f.write(
-                                f"DROP TABLE IF EXISTS {safe_table} CASCADE;\n"
-                            )
+                            f.write(f"DROP TABLE IF EXISTS {safe_table} CASCADE;\n")
                             f.write(schema_result.rows[0][0] + ";\n\n")
 
                     row_count = self._write_pg_table_data(f, safe_table)
-                    f.write(
-                        f"-- End of table: {safe_table} ({row_count} rows)\n"
-                    )
+                    f.write(f"-- End of table: {safe_table} ({row_count} rows)\n")
 
             file_size = os.path.getsize(output_file)
 
@@ -205,7 +177,6 @@ class PostgreSQLBackupMixin:
                 os.remove(output_file)
             return self._error(backup_id, f"分页备份失败: {exc}")
 
-
     def _write_pg_table_data(self, file_handle, table: str) -> int:
         """分页写入PostgreSQL单表数据"""
         total_rows = 0
@@ -214,23 +185,18 @@ class PostgreSQLBackupMixin:
         safe_table = self._quote_table_name(table)
 
         while True:
-            result = self.connector.execute(
-                f"SELECT * FROM {safe_table} LIMIT {batch_size} OFFSET {offset}"
-            )
+            result = self.connector.execute(f"SELECT * FROM {safe_table} LIMIT {batch_size} OFFSET {offset}")
             if not result.rows:
                 break
 
             for row in result.rows:
                 values = [self._escape_pg_value(v) for v in row]
-                file_handle.write(
-                    f"INSERT INTO {safe_table} VALUES ({', '.join(values)});\n"
-                )
+                file_handle.write(f"INSERT INTO {safe_table} VALUES ({', '.join(values)});\n")
                 total_rows += 1
 
             offset += batch_size
 
         return total_rows
-
 
     def _pg_restore(
         self,
@@ -276,9 +242,7 @@ class PostgreSQLBackupMixin:
                     env=env,
                 )
 
-            duration = int(
-                (datetime.now() - start_time).total_seconds() * 1000
-            )
+            duration = int((datetime.now() - start_time).total_seconds() * 1000)
 
             if input_file != backup_file and os.path.exists(input_file):
                 os.remove(input_file)
@@ -300,7 +264,6 @@ class PostgreSQLBackupMixin:
     # =====================================================================
     # SQLite 实现
     # =====================================================================
-
 
     @staticmethod
     def _escape_pg_value(
@@ -327,5 +290,3 @@ class PostgreSQLBackupMixin:
             escaped = value.replace("\\", "\\\\").replace("'", "''")
             return f"'{escaped}'"
         return f"'{str(value)}'"
-
-

@@ -6,6 +6,7 @@ Auto-extracted from manager.py.
 
 import logging
 import os
+
 logger = logging.getLogger(__name__)
 from datetime import date, datetime
 from typing import List, Dict, Any, Optional
@@ -18,8 +19,12 @@ class GenericBackupMixin:
 
     # 通用恢复允许的SQL语句类型白名单（防止备份文件被篡改后执行危险操作）
     _RESTORE_ALLOWED_PREFIXES = (
-        "INSERT", "CREATE TABLE", "DROP TABLE IF EXISTS",
-        "ALTER TABLE", "CREATE INDEX", "DROP INDEX",
+        "INSERT",
+        "CREATE TABLE",
+        "DROP TABLE IF EXISTS",
+        "ALTER TABLE",
+        "CREATE INDEX",
+        "DROP INDEX",
     )
 
     def _generic_fallback_backup(
@@ -55,12 +60,8 @@ class GenericBackupMixin:
                 f.write(f"-- Generic Backup: {backup_id}\n")
                 f.write(f"-- Source dialect: {dialect}\n")
                 f.write(f"-- Generated: {datetime.now().isoformat()}\n")
-                f.write(
-                    "-- NOTE: This backup was created using generic fallback.\n"
-                )
-                f.write(
-                    "--       Restore requires compatible SQL dialect.\n\n"
-                )
+                f.write("-- NOTE: This backup was created using generic fallback.\n")
+                f.write("--       Restore requires compatible SQL dialect.\n\n")
 
                 for table in target_tables:
                     safe_table = self._safe_table_name(table)
@@ -72,21 +73,13 @@ class GenericBackupMixin:
                         try:
                             schema = self._get_generic_table_schema(safe_table)
                             if schema:
-                                f.write(
-                                    f"DROP TABLE IF EXISTS {quoted_table};\n"
-                                )
+                                f.write(f"DROP TABLE IF EXISTS {quoted_table};\n")
                                 f.write(f"{schema};\n\n")
                         except Exception as e:
-                            logger.debug(
-                                f"获取表 {safe_table} 结构失败: {e}"
-                            )
+                            logger.debug(f"获取表 {safe_table} 结构失败: {e}")
 
-                    row_count = self._write_generic_table_data(
-                        f, safe_table
-                    )
-                    f.write(
-                        f"-- End of table: {safe_table} ({row_count} rows)\n"
-                    )
+                    row_count = self._write_generic_table_data(f, safe_table)
+                    f.write(f"-- End of table: {safe_table} ({row_count} rows)\n")
 
             file_size = os.path.getsize(output_file)
 
@@ -94,9 +87,7 @@ class GenericBackupMixin:
                 output_file = self._gzip_file(output_file)
                 file_size = os.path.getsize(output_file)
 
-            duration = int(
-                (datetime.now() - start_time).total_seconds() * 1000
-            )
+            duration = int((datetime.now() - start_time).total_seconds() * 1000)
             return BackupResult(
                 success=True,
                 backup_id=backup_id,
@@ -111,7 +102,6 @@ class GenericBackupMixin:
             if os.path.exists(output_file):
                 os.remove(output_file)
             return self._error(backup_id, f"通用备份失败: {exc}")
-
 
     def _get_generic_table_schema(self, table: str) -> Optional[str]:
         """
@@ -136,7 +126,7 @@ class GenericBackupMixin:
                 "FROM information_schema.columns "
                 "WHERE table_name = ? "
                 "ORDER BY ordinal_position",
-                (table,)
+                (table,),
             )
             if result.rows:
                 columns = []
@@ -151,10 +141,7 @@ class GenericBackupMixin:
                     if default is not None:
                         col_def += f" DEFAULT {default}"
                     columns.append(col_def)
-                return (
-                    f"CREATE TABLE {safe_table} (\n"
-                    + ",\n".join(columns) + "\n)"
-                )
+                return f"CREATE TABLE {safe_table} (\n" + ",\n".join(columns) + "\n)"
         except Exception:
             pass
 
@@ -167,19 +154,13 @@ class GenericBackupMixin:
                     col_name = row[0]
                     data_type = row[1]
                     columns.append(f"  {col_name} {data_type}")
-                return (
-                    f"CREATE TABLE {safe_table} (\n"
-                    + ",\n".join(columns) + "\n)"
-                )
+                return f"CREATE TABLE {safe_table} (\n" + ",\n".join(columns) + "\n)"
         except Exception:
             pass
 
         return None
 
-
-    def _write_generic_table_data(
-        self, file_handle, table: str
-    ) -> int:
+    def _write_generic_table_data(self, file_handle, table: str) -> int:
         """
         分页写入单表数据，返回写入行数
 
@@ -196,24 +177,18 @@ class GenericBackupMixin:
         safe_table = self._quote_table_name(table)
 
         while True:
-            result = self.connector.execute(
-                f"SELECT * FROM {safe_table} "
-                f"LIMIT {batch_size} OFFSET {offset}"
-            )
+            result = self.connector.execute(f"SELECT * FROM {safe_table} " f"LIMIT {batch_size} OFFSET {offset}")
             if not result.rows:
                 break
 
             for row in result.rows:
                 values = [self._escape_generic_value(v) for v in row]
-                file_handle.write(
-                    f"INSERT INTO {safe_table} VALUES ({', '.join(values)});\n"
-                )
+                file_handle.write(f"INSERT INTO {safe_table} VALUES ({', '.join(values)});\n")
                 total_rows += 1
 
             offset += batch_size
 
         return total_rows
-
 
     @staticmethod
     def _escape_generic_value(value: Any) -> str:
@@ -239,7 +214,6 @@ class GenericBackupMixin:
         # 字符串转义
         s = str(value).replace("'", "''")
         return f"'{s}'"
-
 
     def _generic_restore(
         self,
@@ -284,27 +258,18 @@ class GenericBackupMixin:
                         line = line[:-1]
                     # 安全过滤: 仅允许白名单中的语句类型
                     line_upper = line.strip().upper()
-                    if not any(
-                        line_upper.startswith(prefix)
-                        for prefix in self._RESTORE_ALLOWED_PREFIXES
-                    ):
+                    if not any(line_upper.startswith(prefix) for prefix in self._RESTORE_ALLOWED_PREFIXES):
                         skipped += 1
-                        logger.warning(
-                            f"恢复跳过非法语句: {line[:80]}..."
-                        )
+                        logger.warning(f"恢复跳过非法语句: {line[:80]}...")
                         continue
                     try:
                         self.connector.execute(line)
                         executed += 1
                     except Exception as e:
-                        logger.warning(
-                            f"恢复语句执行失败: {line[:80]}... [{e}]"
-                        )
+                        logger.warning(f"恢复语句执行失败: {line[:80]}... [{e}]")
                         failed += 1
 
-            duration = int(
-                (datetime.now() - start_time).total_seconds() * 1000
-            )
+            duration = int((datetime.now() - start_time).total_seconds() * 1000)
             file_size = os.path.getsize(backup_file)
 
             # 清理临时文件
@@ -339,7 +304,6 @@ class GenericBackupMixin:
                 os.remove(input_file)
             return self._error(backup_id, f"通用恢复失败: {exc}")
 
-
     @staticmethod
     def _detect_backup_type(filename: str) -> str:
         """从文件名推断备份类型"""
@@ -349,5 +313,3 @@ class GenericBackupMixin:
         if "_incremental_" in name:
             return "incremental"
         return "full"
-
-

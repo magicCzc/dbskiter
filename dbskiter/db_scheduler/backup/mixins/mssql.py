@@ -7,6 +7,7 @@ Auto-extracted from manager.py.
 import logging
 import os
 import subprocess
+
 logger = logging.getLogger(__name__)
 from datetime import date, datetime
 from typing import List, Dict, Any, Optional
@@ -29,18 +30,10 @@ class MSSQLBackupMixin:
         output_file = os.path.join(output_dir, f"{backup_id}.sql")
 
         if self._has_native_tool("sqlcmd"):
-            return self._mssql_native_dump(
-                output_file, backup_id, include_schema, compress
-            )
+            return self._mssql_native_dump(output_file, backup_id, include_schema, compress)
 
-        logger.warning(
-            "sqlcmd 不可用, 使用分页降级方案。"
-            "大数据量备份建议安装 SQL Server Command Line Tools。"
-        )
-        return self._mssql_fallback_dump(
-            output_file, backup_id, include_schema, compress
-        )
-
+        logger.warning("sqlcmd 不可用, 使用分页降级方案。" "大数据量备份建议安装 SQL Server Command Line Tools。")
+        return self._mssql_fallback_dump(output_file, backup_id, include_schema, compress)
 
     def _mssql_table_backup(
         self,
@@ -54,14 +47,9 @@ class MSSQLBackupMixin:
         output_file = os.path.join(output_dir, f"{backup_id}.sql")
 
         if self._has_native_tool("bcp"):
-            return self._mssql_native_dump(
-                output_file, backup_id, include_schema, False, tables=[table]
-            )
+            return self._mssql_native_dump(output_file, backup_id, include_schema, False, tables=[table])
 
-        return self._mssql_fallback_dump(
-            output_file, backup_id, include_schema, False, tables=[table]
-        )
-
+        return self._mssql_fallback_dump(output_file, backup_id, include_schema, False, tables=[table])
 
     def _mssql_native_dump(
         self,
@@ -88,51 +76,49 @@ class MSSQLBackupMixin:
                         "bcp",
                         f"SELECT * FROM {safe_table}",
                         database,
-                        "-S", f"{host},{port}",
-                        "-U", user,
-                        "-P", password,
+                        "-S",
+                        f"{host},{port}",
+                        "-U",
+                        user,
+                        "-P",
+                        password,
                         "-c",  # 字符模式
                         "-t,",  # 逗号分隔
-                        "-o", output_file,
+                        "-o",
+                        output_file,
                     ]
-                    result = subprocess.run(
-                        bcp_cmd, capture_output=True, text=True, timeout=self.backup_timeout
-                    )
+                    result = subprocess.run(bcp_cmd, capture_output=True, text=True, timeout=self.backup_timeout)
                     if result.returncode != 0:
-                        return self._error(
-                            backup_id,
-                            f"bcp 备份失败: {result.stderr or result.stdout}"
-                        )
+                        return self._error(backup_id, f"bcp 备份失败: {result.stderr or result.stdout}")
             else:
                 # 使用 sqlcmd 导出整个数据库
                 sqlcmd_cmd = [
                     "sqlcmd",
-                    "-S", f"{host},{port}",
-                    "-U", user,
-                    "-P", password,
-                    "-d", database,
-                    "-Q", (
+                    "-S",
+                    f"{host},{port}",
+                    "-U",
+                    user,
+                    "-P",
+                    password,
+                    "-d",
+                    database,
+                    "-Q",
+                    (
                         "SELECT 'CREATE TABLE [' + TABLE_NAME + '] (' + "
                         "STUFF((SELECT ', [' + COLUMN_NAME + '] ' + DATA_TYPE "
                         "FOR XML PATH('')), 1, 2, '') + ');' "
                         "FROM INFORMATION_SCHEMA.TABLES "
                         "WHERE TABLE_TYPE = 'BASE TABLE'"
                     ),
-                    "-o", output_file,
+                    "-o",
+                    output_file,
                     "-h-1",  # 无标题
                 ]
-                result = subprocess.run(
-                    sqlcmd_cmd, capture_output=True, text=True, timeout=self.backup_timeout
-                )
+                result = subprocess.run(sqlcmd_cmd, capture_output=True, text=True, timeout=self.backup_timeout)
                 if result.returncode != 0:
-                    return self._error(
-                        backup_id,
-                        f"sqlcmd 备份失败: {result.stderr or result.stdout}"
-                    )
+                    return self._error(backup_id, f"sqlcmd 备份失败: {result.stderr or result.stdout}")
 
-            duration = int(
-                (datetime.now() - start_time).total_seconds() * 1000
-            )
+            duration = int((datetime.now() - start_time).total_seconds() * 1000)
             self._write_checksum(output_file)
             return BackupResult(
                 success=True,
@@ -145,11 +131,7 @@ class MSSQLBackupMixin:
         except subprocess.TimeoutExpired:
             return self._error(backup_id, "SQL Server 备份工具超时")
         except FileNotFoundError:
-            return self._error(
-                backup_id,
-                "SQL Server 命令行工具未找到。请安装 sqlcmd / bcp。"
-            )
-
+            return self._error(backup_id, "SQL Server 命令行工具未找到。请安装 sqlcmd / bcp。")
 
     def _mssql_fallback_dump(
         self,
@@ -169,10 +151,7 @@ class MSSQLBackupMixin:
                     "WHERE TABLE_TYPE = 'BASE TABLE' ORDER BY TABLE_NAME"
                 )
                 if result and result.rows:
-                    tables = [
-                        row[0] if not isinstance(row, dict) else row.get("TABLE_NAME", "")
-                        for row in result.rows
-                    ]
+                    tables = [row[0] if not isinstance(row, dict) else row.get("TABLE_NAME", "") for row in result.rows]
             except Exception:
                 tables = []
 
@@ -195,9 +174,7 @@ class MSSQLBackupMixin:
                 compressed = self._gzip_file(output_file)
                 output_file = compressed
 
-            duration = int(
-                (datetime.now() - start_time).total_seconds() * 1000
-            )
+            duration = int((datetime.now() - start_time).total_seconds() * 1000)
             self._write_checksum(output_file)
             return BackupResult(
                 success=True,
@@ -210,10 +187,7 @@ class MSSQLBackupMixin:
         except Exception as exc:
             return self._error(backup_id, f"SQL Server 备份异常: {exc}")
 
-
-    def _write_mssql_table_data(
-        self, file_handle, table: str
-    ) -> int:
+    def _write_mssql_table_data(self, file_handle, table: str) -> int:
         """使用分页查询写入 SQL Server 表数据"""
         safe_table = self._quote_mssql_table(table)
         offset = 0
@@ -231,15 +205,12 @@ class MSSQLBackupMixin:
 
             for row in result.rows:
                 values = [self._escape_mssql_value(v) for v in row]
-                file_handle.write(
-                    f"INSERT INTO {safe_table} VALUES ({', '.join(values)});\n"
-                )
+                file_handle.write(f"INSERT INTO {safe_table} VALUES ({', '.join(values)});\n")
                 total_rows += 1
 
             offset += batch_size
 
         return total_rows
-
 
     def _mssql_restore(
         self,
@@ -262,24 +233,22 @@ class MSSQLBackupMixin:
 
             cmd = [
                 "sqlcmd",
-                "-S", f"{host},{port}",
-                "-U", user,
-                "-P", password,
-                "-d", database,
-                "-i", backup_file,
+                "-S",
+                f"{host},{port}",
+                "-U",
+                user,
+                "-P",
+                password,
+                "-d",
+                database,
+                "-i",
+                backup_file,
             ]
-            result = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=self.backup_timeout
-            )
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=self.backup_timeout)
             if result.returncode != 0:
-                return self._error(
-                    backup_id,
-                    f"sqlcmd 恢复失败: {result.stderr or result.stdout}"
-                )
+                return self._error(backup_id, f"sqlcmd 恢复失败: {result.stderr or result.stdout}")
 
-            duration = int(
-                (datetime.now() - start_time).total_seconds() * 1000
-            )
+            duration = int((datetime.now() - start_time).total_seconds() * 1000)
             return BackupResult(
                 success=True,
                 backup_id=backup_id,
@@ -289,12 +258,9 @@ class MSSQLBackupMixin:
             )
 
         except FileNotFoundError:
-            return self._error(
-                backup_id, "sqlcmd 工具未找到。请安装 SQL Server Command Line Tools。"
-            )
+            return self._error(backup_id, "sqlcmd 工具未找到。请安装 SQL Server Command Line Tools。")
         except Exception as exc:
             return self._error(backup_id, f"SQL Server 恢复失败: {exc}")
-
 
     def _get_mssql_table_schema(self, table: str) -> str:
         """获取 SQL Server 表 DDL"""
@@ -314,9 +280,7 @@ class MSSQLBackupMixin:
                         data_type = row.get("DATA_TYPE", "")
                         nullable = "NULL" if row.get("IS_NULLABLE") == "YES" else "NOT NULL"
                     else:
-                        col_name, data_type, nullable = row[0], row[1], (
-                            "NULL" if row[2] == "YES" else "NOT NULL"
-                        )
+                        col_name, data_type, nullable = row[0], row[1], ("NULL" if row[2] == "YES" else "NOT NULL")
                     cols.append(f"[{col_name}] {data_type} {nullable}")
                 cols_str = ", ".join(cols)
                 return f"CREATE TABLE [{safe_table}] ({cols_str});"
@@ -324,14 +288,12 @@ class MSSQLBackupMixin:
             pass
         return f"-- SQL Server DDL for {table}"
 
-
     @staticmethod
     def _quote_mssql_table(
         table: str,
     ) -> str:
         """SQL Server 表名加方括号"""
         return f"[{table}]"
-
 
     @staticmethod
     def _escape_mssql_value(
@@ -351,5 +313,3 @@ class MSSQLBackupMixin:
         # 字符串 - 替换单引号
         escaped = str(value).replace("'", "''")
         return f"'{escaped}'"
-
-

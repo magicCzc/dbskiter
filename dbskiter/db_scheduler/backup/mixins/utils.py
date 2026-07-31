@@ -9,6 +9,7 @@ import hashlib
 import os
 import re
 import shutil
+
 logger = logging.getLogger(__name__)
 from datetime import date, datetime
 from typing import List, Dict, Any, Optional
@@ -37,7 +38,6 @@ class BackupUtilsMixin:
             raise ValueError(f"非法表名: {table}")
         return table
 
-
     @staticmethod
     def _safe_qualified_table_name(
         table: str,
@@ -65,7 +65,6 @@ class BackupUtilsMixin:
                 raise ValueError(f"非法表名: {table}")
         return table
 
-
     def _quote_table_name(self, table: str) -> str:
         """
         根据数据库类型为表名添加引号包裹
@@ -80,9 +79,7 @@ class BackupUtilsMixin:
         返回:
             str: 引号包裹后的表名, 如 "`users`" 或 '"public"."users"'
         """
-        db_type = self.connector.db_type.lower() if hasattr(
-            self.connector, "db_type"
-        ) else "mysql"
+        db_type = self.connector.db_type.lower() if hasattr(self.connector, "db_type") else "mysql"
 
         # 处理限定表名 schema.table
         parts = table.split(".")
@@ -96,7 +93,6 @@ class BackupUtilsMixin:
         if db_type == "postgresql":
             return f'"{table}"'
         return f"`{table}`"
-
 
     @staticmethod
     def _safe_filename(
@@ -120,7 +116,6 @@ class BackupUtilsMixin:
         safe = re.sub(r'[\\/:*?"<>|]', "_", name)
         return safe or "unknown"
 
-
     @staticmethod
     def _has_native_tool(
         tool_name: str,
@@ -135,7 +130,6 @@ class BackupUtilsMixin:
             bool: 是否可用
         """
         return shutil.which(tool_name) is not None
-
 
     @staticmethod
     def _gzip_file(input_file: str) -> str:
@@ -157,7 +151,6 @@ class BackupUtilsMixin:
         os.remove(input_file)
         return output_file
 
-
     @staticmethod
     def _gunzip_file(input_file: str, output_file: str) -> None:
         """
@@ -173,7 +166,6 @@ class BackupUtilsMixin:
             with open(output_file, "wb") as f_out:
                 shutil.copyfileobj(f_in, f_out)
 
-
     @staticmethod
     def _compute_sha256(
         file_path: str,
@@ -185,7 +177,6 @@ class BackupUtilsMixin:
                 h.update(chunk)
         return h.hexdigest()
 
-
     def _write_checksum(self, file_path: str) -> None:
         """将SHA256校验值写入同目录的.sha256文件"""
         checksum = self._compute_sha256(file_path)
@@ -193,7 +184,6 @@ class BackupUtilsMixin:
         with open(checksum_file, "w", encoding="utf-8") as f:
             f.write(f"{checksum}  {os.path.basename(file_path)}\n")
         logger.debug(f"校验文件已写入: {checksum_file}")
-
 
     @staticmethod
     def _read_checksum(
@@ -211,7 +201,6 @@ class BackupUtilsMixin:
         except Exception:
             return None
 
-
     @staticmethod
     def _human_size(
         size_bytes: int,
@@ -222,7 +211,6 @@ class BackupUtilsMixin:
                 return f"{size_bytes:.1f} {unit}"
             size_bytes /= 1024
         return f"{size_bytes:.1f} PB"
-
 
     @staticmethod
     def _split_sql_statements(
@@ -292,7 +280,6 @@ class BackupUtilsMixin:
     # 通用备份（适用于任意 JDBC 数据库）
     # =====================================================================
 
-
     @staticmethod
     def _is_readonly() -> bool:
         """
@@ -305,11 +292,11 @@ class BackupUtilsMixin:
             bool: 是否处于只读模式
         """
         import os as _os
+
         for var in ("DBSKITER_READ_ONLY", "DBSKITER_DEFAULT_READ_ONLY"):
             if _os.getenv(var, "").lower() in ("true", "1", "yes"):
                 return True
         return False
-
 
     def _error(self, backup_id: str, message: str) -> BackupResult:
         """生成错误结果"""
@@ -321,5 +308,3 @@ class BackupUtilsMixin:
             duration_ms=0,
             error=message,
         )
-
-
