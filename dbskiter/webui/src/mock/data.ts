@@ -531,6 +531,31 @@ export function mockAlertStats(): { stats: any } {
   }
 }
 
+export function mockAlertHistory(hours: number = 24): { alerts: AlertItem[]; total: number; hours: number } {
+  // 历史告警 = 当前告警 + 过去 N 小时内已解决的告警
+  const dbs = ['default', 'production', 'analytics', 'legacy']
+  const metrics = ['cpu', 'memory', 'disk', 'qps', 'connections']
+  const levels: Array<AlertItem['level']> = ['critical', 'warning', 'info']
+  const baseAlerts = mockAlerts().alerts
+  const resolvedCount = Math.max(hours * 2, 5)
+  const resolved: AlertItem[] = Array.from({ length: resolvedCount }, (_, i) => ({
+    id: 100 + i,
+    db_alias: randomItem(dbs),
+    metric: randomItem(metrics),
+    level: randomItem(levels),
+    current_value: randomInt(50, 100),
+    threshold: randomInt(40, 80),
+    message: '已解决的告警（演示数据）',
+    status: 'resolved',
+    created_at: new Date(Date.now() - i * 600000 - 86400000).toISOString(),
+  }))
+  return {
+    total: baseAlerts.length + resolved.length,
+    hours,
+    alerts: [...baseAlerts, ...resolved],
+  }
+}
+
 // ── 17. 操作历史 ────────────────────────────────────────────
 
 export function mockLogs(hours: number = 24): { logs: LogEntry[] } {

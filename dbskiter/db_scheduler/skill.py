@@ -271,7 +271,7 @@ class SchedulerSkill:
     # 备份功能
     # =====================================================================
 
-    @validate_params(backup_type=Validator.one_of(["full", "incremental", "table"]))
+    @validate_params(backup_type=Validator.one_of(["full", "table"]))
     def backup(
         self,
         backup_type: str = "full",
@@ -283,8 +283,8 @@ class SchedulerSkill:
         执行数据库备份（已接入多步骤计时）
 
         参数:
-            backup_type: 备份类型 (full/incremental/tables)
-            tables: 指定备份的表（仅tables类型需要）
+            backup_type: 备份类型 (full/table)
+            tables: 指定备份的表（仅 table 类型需要）
             output_dir: 输出目录
             compress: 是否压缩
 
@@ -301,10 +301,7 @@ class SchedulerSkill:
             )
 
         try:
-            if backup_type == "incremental":
-                with timer.step("backup_incremental", "执行增量备份"):
-                    result = self.backup_manager.backup_incremental(tables, output_dir=output_dir)
-            elif backup_type == "table" and tables:
+            if backup_type == "table" and tables:
                 with timer.step("backup_tables", "执行多表备份"):
                     results = self.backup_manager.backup_tables(tables, output_dir=output_dir)
                 # 多表备份返回列表, 汇总结果

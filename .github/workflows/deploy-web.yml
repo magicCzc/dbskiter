@@ -42,8 +42,8 @@ jobs:
 
       - name: Deploy to gh-pages branch
         run: >-
-          mkdir -p gh-pages-tmp/ui &&
-          cp -r dbskiter/web/static/* gh-pages-tmp/ui/ &&
+          mkdir -p gh-pages-tmp/ui/demo &&
+          cp -r dbskiter/web/static/* gh-pages-tmp/ui/demo/ &&
           touch gh-pages-tmp/.nojekyll &&
           cd gh-pages-tmp &&
           git config user.name "github-actions[bot]" &&

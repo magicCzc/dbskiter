@@ -145,7 +145,7 @@ class InitCommand(BaseCommand):
             return self._run_demo_mode()
 
         if getattr(args, "quick", False):
-            return self._run_quick_mode()
+            return self._run_zero_friction()
 
         return self._run_interactive_mode()
 
@@ -357,6 +357,38 @@ class InitCommand(BaseCommand):
         output.print(f"  1. 编辑 {output_path.name} 文件，填入你的数据库连接信息")
         output.print("  2. 运行 dbskiter --help 查看可用命令")
         output.print("  3. 运行 dbskiter monitor 开始监控")
+        return 0
+
+    def _run_zero_friction(self) -> int:
+        """零摩擦模式：检测现有配置；无则自动生成 demo 配置"""
+        output = self.output
+        env_path = Path(".env")
+        yaml_path = Path("dbskiter.yaml")
+
+        if env_path.exists() or yaml_path.exists():
+            existing = env_path if env_path.exists() else yaml_path
+            output.success(f"检测到现有配置: {existing.absolute()}")
+            output.print("")
+            output.info("立即试用：")
+            output.print("  dbskiter monitor health")
+            output.print('  dbskiter sql execute "SELECT 1"')
+            output.print("  dbskiter diagnose slow-queries --top=10")
+            return 0
+
+        # 无配置：自动生成 demo 配置
+        output.info("未检测到 .env 文件，自动生成 demo 配置...")
+        env_path.write_text(self._generate_demo_env(), encoding="utf-8")
+        output.success(f"demo 配置已保存: {env_path.absolute()}")
+        output.print("")
+        output.info("试用命令：")
+        output.print("  dbskiter --demo monitor health")
+        output.print('  dbskiter --demo diagnose slow-queries --top=10')
+        output.print('  dbskiter --demo security audit')
+        output.print("")
+        output.info("真实使用：")
+        output.print("  1. 编辑 .env 填入数据库连接")
+        output.print("  2. 删除 DBSKITER_DEMO_MODE=true 行")
+        output.print("  3. dbskiter monitor health")
         return 0
 
     def _run_interactive_mode(self) -> int:

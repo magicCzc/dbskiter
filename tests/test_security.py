@@ -38,6 +38,52 @@ from dbskiter.config.security_config import (
 )
 
 
+def _clean_env_for_security_test():
+    """清除影响 SecurityConfig 的环境变量和 .env 加载
+
+    防止 .env 文件（如 DBSKITER_READ_ONLY=true）污染测试预期。
+    返回一个 unpatch 用的字典。
+    """
+    import dbskiter.config.security_config as sc_mod
+    import dbskiter.cli.config as cli_config
+
+    saved = {}
+    env_vars_to_clear = [
+        "DBSKITER_DEFAULT_READ_ONLY", "DBSKITER_READ_ONLY",
+        "DBSKITER_MAX_DELETE_ROWS", "DBSKITER_MAX_UPDATE_ROWS",
+        "DBSKITER_BLOCKED_OPERATIONS", "DBSKITER_ENV",
+        "DBSKITER_WHITELIST_TABLES", "DBSKITER_BLACKLIST_TABLES",
+        "DBSKITER_ENABLE_AUDIT", "DBSKITER_ENABLE_BACKUP_REMINDER",
+        "DBSKITER_ENABLE_IMPACT_PREVIEW", "DBSKITER_REQUIRE_CONFIRMATION",
+    ]
+    for key in env_vars_to_clear:
+        if key in os.environ:
+            saved[key] = os.environ.pop(key)
+
+    # Patch _load_env_values 返回空 dict（防止 .env 加载）
+    original_loader = cli_config._load_env_values
+    cli_config._load_env_values = lambda: {}
+    # 同时重置缓存
+    cli_config._ENV_CACHE = {}
+    # 重置 SecurityConfig 单例缓存
+    sc_mod.reset_config()
+
+    return {
+        "env_saved": saved,
+        "original_loader": original_loader,
+        "sc_mod": sc_mod,
+        "cli_config": cli_config,
+    }
+
+
+def _restore_env_for_security_test(state: dict):
+    """恢复 _clean_env_for_security_test 修改的状态"""
+    for key, val in state["env_saved"].items():
+        os.environ[key] = val
+    state["cli_config"]._load_env_values = state["original_loader"]
+    state["sc_mod"].reset_config()
+
+
 class TestSQLParser(unittest.TestCase):
     """SQL解析器测试"""
 
@@ -201,78 +247,30 @@ class TestSecurityPolicy(unittest.TestCase):
 
     def test_production_policy(self):
         """测试生产环境策略"""
-        # 保存并清除环境变量，防止.env文件覆盖测试预期
-        env_vars_to_clear = [
-            "DBSKITER_DEFAULT_READ_ONLY", "DBSKITER_READ_ONLY",
-            "DBSKITER_MAX_DELETE_ROWS", "DBSKITER_MAX_UPDATE_ROWS",
-            "DBSKITER_BLOCKED_OPERATIONS", "DBSKITER_ENV",
-            "DBSKITER_WHITELIST_TABLES", "DBSKITER_BLACKLIST_TABLES",
-            "DBSKITER_ENABLE_AUDIT", "DBSKITER_ENABLE_BACKUP_REMINDER",
-            "DBSKITER_ENABLE_IMPACT_PREVIEW", "DBSKITER_REQUIRE_CONFIRMATION",
-        ]
-        saved = {}
-        for key in env_vars_to_clear:
-            if key in os.environ:
-                saved[key] = os.environ.pop(key)
-
+        state = _clean_env_for_security_test()
         try:
-            from dbskiter.config.security_config import reset_config, SecurityConfig
-            reset_config()
-            # 临时禁用dotenv加载，防止.env文件覆盖测试环境
-            import dbskiter.config.security_config as sc_mod
-            original_has_dotenv = sc_mod.HAS_DOTENV
-            sc_mod.HAS_DOTENV = False
+            from dbskiter.config.security_config import SecurityConfig
+            config = SecurityConfig(environment="production")
+            policy = config.policy
 
-            try:
-                config = SecurityConfig(environment="production")
-                policy = config.policy
-
-                self.assertTrue(policy.default_read_only)
-                self.assertEqual(policy.max_delete_rows, 100)
-                self.assertTrue(policy.is_blocked("DROP_DATABASE"))
-            finally:
-                sc_mod.HAS_DOTENV = original_has_dotenv
+            self.assertTrue(policy.default_read_only)
+            self.assertEqual(policy.max_delete_rows, 100)
+            self.assertTrue(policy.is_blocked("DROP_DATABASE"))
         finally:
-            for key, val in saved.items():
-                os.environ[key] = val
-            from dbskiter.config.security_config import reset_config
-            reset_config()
+            _restore_env_for_security_test(state)
 
     def test_development_policy(self):
         """测试开发环境策略"""
-        env_vars_to_clear = [
-            "DBSKITER_DEFAULT_READ_ONLY", "DBSKITER_READ_ONLY",
-            "DBSKITER_MAX_DELETE_ROWS", "DBSKITER_MAX_UPDATE_ROWS",
-            "DBSKITER_BLOCKED_OPERATIONS", "DBSKITER_ENV",
-            "DBSKITER_WHITELIST_TABLES", "DBSKITER_BLACKLIST_TABLES",
-            "DBSKITER_ENABLE_AUDIT", "DBSKITER_ENABLE_BACKUP_REMINDER",
-            "DBSKITER_ENABLE_IMPACT_PREVIEW", "DBSKITER_REQUIRE_CONFIRMATION",
-        ]
-        saved = {}
-        for key in env_vars_to_clear:
-            if key in os.environ:
-                saved[key] = os.environ.pop(key)
-
+        state = _clean_env_for_security_test()
         try:
-            from dbskiter.config.security_config import reset_config, SecurityConfig
-            reset_config()
-            import dbskiter.config.security_config as sc_mod
-            original_has_dotenv = sc_mod.HAS_DOTENV
-            sc_mod.HAS_DOTENV = False
+            from dbskiter.config.security_config import SecurityConfig
+            config = SecurityConfig(environment="development")
+            policy = config.policy
 
-            try:
-                config = SecurityConfig(environment="development")
-                policy = config.policy
-
-                self.assertFalse(policy.default_read_only)
-                self.assertEqual(policy.max_delete_rows, 10000)
-            finally:
-                sc_mod.HAS_DOTENV = original_has_dotenv
+            self.assertFalse(policy.default_read_only)
+            self.assertEqual(policy.max_delete_rows, 10000)
         finally:
-            for key, val in saved.items():
-                os.environ[key] = val
-            from dbskiter.config.security_config import reset_config
-            reset_config()
+            _restore_env_for_security_test(state)
 
     def test_whitelist_blacklist(self):
         """测试黑白名单"""
@@ -444,46 +442,53 @@ class TestSQLInjectionDetector(unittest.TestCase):
     """SQL注入检测器测试"""
 
     def setUp(self):
-        self.detector = SQLInjectionDetector()
+        # 使用 db_security 版的检测器（返回 dict，更现代的 API）
+        from dbskiter.db_security.sql_injection_detector import SQLInjectionDetector as V2Detector
+        self.detector = V2Detector()
 
     def test_detect_union_injection(self):
         """测试UNION注入检测"""
         sql = "SELECT * FROM users WHERE id = 1 UNION SELECT * FROM admin"
         result = self.detector.detect(sql)
-        self.assertTrue(result.is_injection)
-        self.assertIn("UNION", result.pattern_matched)
+        # v3.0+ 返回 dict 格式 (has_injection/findings)
+        self.assertTrue(result["has_injection"])
+        # 验证 findings 包含 UNION 相关类型
+        self.assertEqual(len(result["findings"]), 1)
+        self.assertIn("union", result["findings"][0]["injection_type"].lower())
 
     def test_detect_or_injection(self):
         """测试OR注入检测"""
         sql = "SELECT * FROM users WHERE id = 1 OR 1=1"
         result = self.detector.detect(sql)
-        self.assertTrue(result.is_injection)
+        self.assertTrue(result["has_injection"])
 
     def test_detect_comment_injection(self):
         """测试注释注入检测"""
         sql = "SELECT * FROM users WHERE id = 1; -- comment"
         result = self.detector.detect(sql)
-        self.assertTrue(result.is_injection)
+        self.assertTrue(result["has_injection"])
 
     def test_detect_time_based_injection(self):
         """测试时间盲注检测"""
         sql = "SELECT * FROM users WHERE id = 1 AND SLEEP(5)"
         result = self.detector.detect(sql)
-        self.assertTrue(result.is_injection)
+        self.assertTrue(result["has_injection"])
 
     def test_safe_sql(self):
         """测试安全SQL"""
         sql = "SELECT * FROM users WHERE id = 1"
         result = self.detector.detect(sql)
-        self.assertFalse(result.is_injection)
+        self.assertFalse(result["has_injection"])
 
     def test_safe_insert(self):
         """测试安全INSERT"""
         sql = "INSERT INTO users (name) VALUES ('test')"
         result = self.detector.detect(sql)
-        # INSERT语句可能触发某些模式，但置信度应该较低
-        if result.is_injection:
-            self.assertLess(result.confidence, 0.8, "INSERT语句不应被高置信度判定为注入")
+        # INSERT 语句可能触发某些模式，但风险应该较低
+        if result["has_injection"]:
+            # 取所有 findings 的最大 confidence
+            max_conf = max(f.get("confidence", 0) for f in result["findings"])
+            self.assertLess(max_conf, 0.8, "INSERT 语句不应被高置信度判定为注入")
 
 
 class TestRateLimiter(unittest.TestCase):

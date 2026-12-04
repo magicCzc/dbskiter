@@ -8,7 +8,7 @@ dbskiter/web/auth.py
 
 import os
 import hashlib
-from datetime import datetime, timedelta
+from datetime import datetime, timezone, timedelta
 from typing import Optional, Tuple
 from pathlib import Path
 
@@ -102,13 +102,13 @@ def create_access_token(username: str, role: str, user_id: int) -> str:
         # 降级：返回简单令牌
         return f"{username}:{role}:{user_id}"
 
-    expire = datetime.utcnow() + timedelta(hours=ACCESS_TOKEN_EXPIRE_HOURS)
+    expire = datetime.now(timezone.utc) + timedelta(hours=ACCESS_TOKEN_EXPIRE_HOURS)
     payload = {
         "sub": username,
         "role": role,
         "uid": user_id,
         "exp": expire,
-        "iat": datetime.utcnow(),
+        "iat": datetime.now(timezone.utc),
     }
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
@@ -179,7 +179,7 @@ async def login(req: LoginRequest, request: Request):
             raise HTTPException(status_code=403, detail="账号已被禁用")
 
         # 更新登录时间
-        user.last_login = datetime.utcnow()
+        user.last_login = datetime.now(timezone.utc)
         uid, uname, urole = user.id, user.username, user.role
 
     log_audit(uid, uname, "login", detail="用户登录", ip=request.client.host if request.client else "")
@@ -236,8 +236,17 @@ async def get_me(payload: dict = Depends(require_user)):
 
 @router.post("/logout")
 async def logout(payload: dict = Depends(require_user)):
-    """注销（前端清除 token 即可）"""
-    return {"success": True, "message": "已退出登录"}
+    """
+    注销（前端清除 token 即可）
+
+    JWT 是无状态的，注销后 token 在到期前仍然有效。
+    如需强制失效，需要维护 token 黑名单（当前实现未启用）。
+    """
+    return {
+        "success": True,
+        "message": "已退出登录，请清除本地 token",
+        "note": "JWT 无状态，token 在到期前仍然有效（24h）",
+    }
 
 
 # ── 用户管理（管理员） ──────────────────────────────

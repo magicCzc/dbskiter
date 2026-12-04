@@ -7,6 +7,7 @@ import type {
   AnomalyInfo, CapacityInfo,
 } from '@/types'
 import { IS_DEMO, shouldMock, handleMock } from '@/mock'
+import { getString } from '@/utils/storage'
 
 const API_BASE = '/api'
 
@@ -97,6 +98,11 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   if (options?.body) {
     headers['Content-Type'] = 'application/json'
   }
+  // 添加 JWT 鉴权头
+  const token = getString('token')
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`
+  }
   // 清理自定义 header 避免发送到服务端
   const cleanHeaders = { ...headers }
   if (noCache) {
@@ -108,6 +114,14 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     ...options,
   })
   if (!resp.ok) {
+    // 401 未授权：清理 token 并跳登录页
+    if (resp.status === 401) {
+      localStorage.removeItem('dbskiter-token')
+      if (typeof window !== 'undefined' && !window.location.pathname.includes('/login')) {
+        window.location.href = '/ui/#/login'
+      }
+      throw new Error('未登录或会话已过期')
+    }
     const err = await resp.json().catch(() => ({ detail: resp.statusText }))
     throw new Error(err.detail || `HTTP ${resp.status}`)
   }

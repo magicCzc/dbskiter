@@ -307,6 +307,32 @@ class BackupManager(
             results.append(result)
         return results
 
+    def backup_incremental(
+        self,
+        tables: Optional[List[str]] = None,
+        output_dir: Optional[str] = None,
+    ) -> BackupResult:
+        """
+        增量备份 - 当前版本暂不支持，返回明确提示
+
+        参数:
+            tables: 可选的表名列表
+            output_dir: 输出目录
+
+        返回:
+            BackupResult: 备份结果，含错误信息
+        """
+        logger.warning("增量备份功能尚未实现，请使用全量备份")
+        return BackupResult(
+            success=False,
+            backup_id="",
+            file_path="",
+            file_size=0,
+            duration_ms=0,
+            backup_type=BackupManager.BACKUP_TYPE_INCREMENTAL,
+            error="增量备份功能尚未实现，请使用全量备份（backup_type='full'）",
+        )
+
     def list_backups(self, output_dir: Optional[str] = None) -> List[BackupInfo]:
         """
         列出备份目录中的所有备份文件

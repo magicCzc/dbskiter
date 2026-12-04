@@ -15,7 +15,7 @@ Web UI 数据层 — SQLite 持久化存储
 
 import os
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 from contextlib import contextmanager
@@ -261,7 +261,7 @@ def update_last_login(user_id: int):
     with session_scope() as session:
         user = session.query(User).filter(User.id == user_id).first()
         if user:
-            user.last_login = datetime.utcnow()
+            user.last_login = datetime.now(timezone.utc)
 
 
 # ── 数据库配置操作 ──────────────────────────────────────────
@@ -276,7 +276,7 @@ def save_db_config(config: dict) -> bool:
                 for key in ["host", "port", "user", "password", "database", "dialect", "pool_size"]:
                     if key in config:
                         setattr(existing, key, config[key] if key not in ("port", "pool_size") else int(config[key]))
-                existing.updated_at = datetime.utcnow()
+                existing.updated_at = datetime.now(timezone.utc)
             else:
                 db_config = DbConfig(**{k: v for k, v in config.items() if hasattr(DbConfig, k)})
                 session.add(db_config)
@@ -338,7 +338,7 @@ def save_metric(db_alias: str, metric: str, value: float, unit: str = ""):
 def get_metric_history(db_alias: str, metric: str, hours: int = 24) -> List[dict]:
     """获取指标历史数据"""
     with session_scope() as session:
-        since = datetime.utcnow().replace(second=0, microsecond=0)
+        since = datetime.now(timezone.utc).replace(second=0, microsecond=0)
         from datetime import timedelta
 
         since = since - timedelta(hours=hours)
@@ -359,7 +359,7 @@ def cleanup_old_metrics(retention_days: int = 30):
     """清理超过 retention_days 的旧指标数据"""
     from datetime import timedelta
 
-    cutoff = datetime.utcnow() - timedelta(days=retention_days)
+    cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
     with session_scope() as session:
         deleted = session.query(MetricHistory).filter(MetricHistory.collected_at < cutoff).delete()
         if deleted:

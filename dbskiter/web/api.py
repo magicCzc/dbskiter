@@ -12,7 +12,7 @@ import logging
 from typing import Optional, List
 from pathlib import Path
 
-from fastapi import APIRouter, Query, HTTPException
+from fastapi import APIRouter, Depends, Query, HTTPException
 from pydantic import BaseModel, Field
 
 from .database import (
@@ -22,6 +22,7 @@ from .database import (
     log_audit,
 )
 from .connector_helper import get_connector, test_connection
+from .auth import require_user
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api", tags=["dbskiter"])
@@ -217,6 +218,7 @@ def _extract_security_risks(data: dict) -> dict:
 
 @router.get("/health", response_model=HealthResponse)
 async def get_health(
+    _user: dict = Depends(require_user),
     database: str = Query("default", description="数据库别名或连接串"),
 ):
     """数据库健康检查"""
@@ -236,7 +238,9 @@ async def get_health(
 
 
 @router.get("/health/all", response_model=dict)
-async def get_all_health():
+async def get_all_health(
+    _user: dict = Depends(require_user),
+):
     """所有数据库健康状态概览"""
     from dbskiter.db_monitor.skill import MonitorSkill
 
@@ -267,6 +271,7 @@ async def get_all_health():
 
 @router.get("/slow-queries", response_model=SlowQueryResponse)
 async def get_slow_queries(
+    _user: dict = Depends(require_user),
     database: str = Query("default"),
     top: int = Query(10, ge=1, le=100),
     hours: int = Query(1, ge=1, le=168),
@@ -292,6 +297,7 @@ async def get_slow_queries(
 
 @router.get("/security", response_model=SecurityResponse)
 async def run_security_audit(
+    _user: dict = Depends(require_user),
     database: str = Query("default", description="数据库别名"),
 ):
     """安全审计"""
@@ -312,6 +318,7 @@ async def run_security_audit(
 
 @router.get("/diagnose/realtime", response_model=dict)
 async def get_realtime_diagnose(
+    _user: dict = Depends(require_user),
     database: str = Query("default", description="数据库别名"),
 ):
     """实时诊断"""
@@ -346,6 +353,7 @@ async def get_realtime_diagnose(
 
 @router.get("/diagnose/top", response_model=dict)
 async def get_top_sql(
+    _user: dict = Depends(require_user),
     database: str = Query("default"),
     limit: int = Query(10, ge=1, le=100),
 ):
@@ -361,6 +369,7 @@ async def get_top_sql(
 
 @router.get("/diagnose/locks", response_model=dict)
 async def get_locks(
+    _user: dict = Depends(require_user),
     database: str = Query("default"),
 ):
     """锁分析"""
@@ -382,6 +391,7 @@ async def get_locks(
 
 @router.get("/diagnose/space", response_model=dict)
 async def get_space(
+    _user: dict = Depends(require_user),
     database: str = Query("default"),
     top: int = Query(20, ge=1, le=100),
 ):
@@ -409,6 +419,7 @@ async def get_space(
 
 @router.get("/diagnose/connections", response_model=dict)
 async def get_connections(
+    _user: dict = Depends(require_user),
     database: str = Query("default"),
 ):
     """连接分析"""
@@ -461,6 +472,7 @@ async def get_connections(
 
 @router.get("/inspector/report", response_model=dict)
 async def generate_inspector_report(
+    _user: dict = Depends(require_user),
     database: str = Query("default", description="数据库别名"),
     report_type: str = Query(
         "performance", description="巡检类型: configuration/performance/storage/security/capacity/replication"
@@ -492,6 +504,7 @@ async def generate_inspector_report(
 
 @router.post("/backup", response_model=BackupResponse)
 async def create_backup(
+    _user: dict = Depends(require_user),
     database: str = Query("default", description="数据库别名"),
     backup_type: str = Query("full", description="备份类型: full/incremental/table"),
     tables: Optional[str] = Query(None, description="表级备份时指定表名，逗号分隔"),
@@ -522,6 +535,7 @@ async def create_backup(
 
 @router.get("/backups", response_model=dict)
 async def list_backups(
+    _user: dict = Depends(require_user),
     database: str = Query("default", description="数据库别名"),
 ):
     """备份列表"""
@@ -534,22 +548,12 @@ async def list_backups(
     return {"success": True, "data": data, "backups": data if isinstance(data, list) else []}
 
 
-@router.get("/tasks", response_model=dict)
-async def list_tasks(
-    database: str = Query("default", description="数据库别名"),
-):
-    """定时任务列表"""
-    from dbskiter.db_scheduler.skill import SchedulerSkill
-
-    success, data, error = _execute_skill(database, SchedulerSkill, "list_tasks")
-    if not success:
-        raise HTTPException(status_code=502, detail=error or "获取任务列表失败")
-
-    return {"success": True, "tasks": data if isinstance(data, list) else []}
+# 定时任务列表的实现在 web/scheduler.py:list_tasks，从 web.db 读取（不依赖目标 DB）
 
 
 @router.get("/logs", response_model=dict)
 async def get_recent_logs(
+    _user: dict = Depends(require_user),
     database: str = Query("default", description="数据库别名"),
     hours: int = Query(24, ge=1, le=720),
 ):
@@ -566,7 +570,9 @@ async def get_recent_logs(
 
 
 @router.get("/databases", response_model=dict)
-async def list_databases():
+async def list_databases(
+    _user: dict = Depends(require_user),
+):
     """可用数据库列表"""
     configs = get_all_db_configs()
     databases = sorted(configs.keys())
@@ -591,7 +597,8 @@ async def list_databases():
 
 
 @router.get("/diagnose/connection", response_model=dict)
-async def test_connection(
+async def diagnose_test_connection(
+    _user: dict = Depends(require_user),
     database: str = Query("default", description="数据库别名"),
 ):
     """测试数据库连接（仅执行 SELECT 1，无需特殊权限）"""
@@ -605,6 +612,7 @@ async def test_connection(
 
 @router.get("/monitor/anomalies", response_model=dict)
 async def get_anomalies(
+    _user: dict = Depends(require_user),
     database: str = Query("default"),
     hours: int = Query(6, ge=1, le=168),
 ):
@@ -620,6 +628,7 @@ async def get_anomalies(
 
 @router.get("/monitor/capacity", response_model=dict)
 async def get_capacity(
+    _user: dict = Depends(require_user),
     database: str = Query("default"),
     resource: str = Query("disk", description="资源类型: disk/memory/connections"),
 ):
@@ -635,6 +644,7 @@ async def get_capacity(
 
 @router.get("/monitor/trends", response_model=dict)
 async def get_trends(
+    _user: dict = Depends(require_user),
     database: str = Query("default"),
     hours: int = Query(24, ge=1, le=168),
 ):
@@ -660,6 +670,7 @@ async def get_trends(
 
 @router.get("/sql/schema", response_model=dict)
 async def get_schema(
+    _user: dict = Depends(require_user),
     database: str = Query("default"),
     table: str = Query(None, description="表名（可选）"),
 ):
@@ -681,6 +692,7 @@ async def get_schema(
 @router.post("/sql/execute", response_model=dict)
 async def execute_sql(
     payload: dict,
+    _user: dict = Depends(require_user),
     database: str = Query("default", description="数据库别名"),
 ):
     """
@@ -729,14 +741,19 @@ async def execute_sql(
 
 
 @router.get("/config/databases", response_model=dict)
-async def list_db_configs():
+async def list_db_configs(
+    _user: dict = Depends(require_user),
+):
     """列出所有已配置的数据库"""
     configs = get_all_db_configs()
     return {"success": True, "databases": configs, "count": len(configs)}
 
 
 @router.post("/config/databases", response_model=dict)
-async def add_db_config(config: dict):
+async def add_db_config(
+    config: dict,
+    _user: dict = Depends(require_user),
+):
     """新增数据库配置"""
     alias = config.get("alias", "").strip().lower()
     if not alias:
@@ -757,14 +774,17 @@ async def add_db_config(config: dict):
 
     if save_db_config(config):
         log_audit(None, "system", "create", f"database:{alias}", f"新增数据库 {alias}")
-        # 保存后立即测试连接
         conn_result = test_connection(alias)
         return {"success": True, "alias": alias, "message": f"数据库 '{alias}' 已添加", "connection": conn_result}
     raise HTTPException(status_code=500, detail="保存配置失败")
 
 
 @router.put("/config/databases/{alias}", response_model=dict)
-async def update_db_config(alias: str, config: dict):
+async def update_db_config(
+    alias: str,
+    config: dict,
+    _user: dict = Depends(require_user),
+):
     """修改数据库配置"""
     existing = get_all_db_configs()
     if alias not in existing:
@@ -778,7 +798,10 @@ async def update_db_config(alias: str, config: dict):
 
 
 @router.delete("/config/databases/{alias}", response_model=dict)
-async def remove_db_config(alias: str):
+async def remove_db_config(
+    alias: str,
+    _user: dict = Depends(require_user),
+):
     """删除数据库配置"""
     existing = get_all_db_configs()
     if alias not in existing:
@@ -791,7 +814,10 @@ async def remove_db_config(alias: str):
 
 
 @router.post("/config/databases/test", response_model=dict)
-async def test_db_config(config: dict):
+async def test_db_config(
+    config: dict,
+    _user: dict = Depends(require_user),
+):
     """测试数据库连接（直接使用 SQLAlchemy，不经过 CLI 子进程）"""
     alias = config.get("alias", "").strip().lower()
     if alias:

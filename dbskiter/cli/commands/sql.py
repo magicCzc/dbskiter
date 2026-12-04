@@ -6,12 +6,10 @@ SQL Master 命令 - SQL执行、重写、分析、智能提示
 """
 
 import json
-import os
 from argparse import ArgumentParser
-from typing import Any, Dict, Optional
 
 from .base import BaseCommand
-from dbskiter.cli.readonly_middleware import ReadOnlyEnforcer, is_readonly_mode
+from dbskiter.cli.readonly_middleware import ReadOnlyEnforcer
 
 
 class SQLCommand(BaseCommand):
@@ -167,16 +165,15 @@ class SQLCommand(BaseCommand):
                     return self._execute_ai_mode(skill, effective_action, method_map, scenario_map)
 
             if not action and direct_sql:
-                # 检查全局只读模式
-                global_readonly = is_readonly_mode()
+                # 检查只读模式（环境变量 + 命令行 --read-only 标志）
                 arg_readonly = getattr(self.args, "read_only", False)
-                read_only = global_readonly or arg_readonly
+                read_only = arg_readonly or ReadOnlyEnforcer.from_config().enabled
 
-                if global_readonly and not arg_readonly:
+                if ReadOnlyEnforcer.from_config().enabled and not arg_readonly:
                     self.output.warning("系统处于全局只读模式（DBSKITER_READ_ONLY=true）")
 
                 # 使用ReadOnlyEnforcer进行额外检查
-                enforcer = ReadOnlyEnforcer(enabled=read_only)
+                enforcer = ReadOnlyEnforcer.from_config() if not arg_readonly else ReadOnlyEnforcer(enabled=True)
                 allowed, reason = enforcer.check(direct_sql)
                 if not allowed:
                     self.output.error(f"执行被拒绝: {reason}")
@@ -227,16 +224,15 @@ class SQLCommand(BaseCommand):
         """直接执行SQL（简化用法）"""
         sql = self.args.sql
 
-        # 检查全局只读模式
-        global_readonly = is_readonly_mode()
+        # 检查只读模式（环境变量 + 命令行 --read-only 标志）
         arg_readonly = getattr(self.args, "read_only", False)
-        read_only = global_readonly or arg_readonly
+        read_only = arg_readonly or ReadOnlyEnforcer.from_config().enabled
 
-        if global_readonly and not arg_readonly:
+        if ReadOnlyEnforcer.from_config().enabled and not arg_readonly:
             self.output.warning("系统处于全局只读模式（DBSKITER_READ_ONLY=true）")
 
         # 使用ReadOnlyEnforcer进行额外检查
-        enforcer = ReadOnlyEnforcer(enabled=read_only)
+        enforcer = ReadOnlyEnforcer.from_config() if not arg_readonly else ReadOnlyEnforcer(enabled=True)
         allowed, reason = enforcer.check(sql)
         if not allowed:
             self.output.error(f"执行被拒绝: {reason}")
@@ -306,16 +302,15 @@ class SQLCommand(BaseCommand):
         if self.args.params:
             params = json.loads(self.args.params)
 
-        # 检查全局只读模式
-        global_readonly = is_readonly_mode()
+        # 检查只读模式（环境变量 + 命令行 --read-only 标志）
         arg_readonly = getattr(self.args, "read_only", False)
-        read_only = global_readonly or arg_readonly
+        read_only = arg_readonly or ReadOnlyEnforcer.from_config().enabled
 
-        if global_readonly and not arg_readonly:
+        if ReadOnlyEnforcer.from_config().enabled and not arg_readonly:
             self.output.warning("系统处于全局只读模式（DBSKITER_READ_ONLY=true）")
 
         # 使用ReadOnlyEnforcer进行额外检查
-        enforcer = ReadOnlyEnforcer(enabled=read_only)
+        enforcer = ReadOnlyEnforcer.from_config() if not arg_readonly else ReadOnlyEnforcer(enabled=True)
         allowed, reason = enforcer.check(self.args.sql)
         if not allowed:
             self.output.error(f"执行被拒绝: {reason}")
@@ -492,9 +487,8 @@ class SQLCommand(BaseCommand):
 
     def _analyze_data(self, skill) -> int:
         """分析查询结果数据"""
-        params = None
         if self.args.params:
-            params = json.loads(self.args.params)
+            json.loads(self.args.params)
 
         result = skill.analyze_data(self.args.sql)
 
@@ -639,10 +633,9 @@ class SQLCommand(BaseCommand):
     def _execute_batch(self, skill) -> int:
         """批量执行SQL文件"""
         import os
-        from dbskiter.cli.readonly_middleware import is_readonly_mode
 
         # 只读模式下禁止批量执行（可能包含写操作）
-        if is_readonly_mode():
+        if ReadOnlyEnforcer.from_config().enabled:
             self.output.error("只读模式下禁止批量执行SQL文件（可能包含写操作）")
             self.output.info("如需执行此操作，请关闭只读模式（设置DBSKITER_READ_ONLY=false）")
             return 1
@@ -733,10 +726,8 @@ class SQLCommand(BaseCommand):
 
     def _import_data(self, skill) -> int:
         """导入数据"""
-        from dbskiter.cli.readonly_middleware import is_readonly_mode
-
         # 只读模式下禁止导入数据（写操作）
-        if is_readonly_mode():
+        if ReadOnlyEnforcer.from_config().enabled:
             self.output.error("只读模式下禁止导入数据（import属于写操作）")
             self.output.info("如需执行此操作，请关闭只读模式（设置DBSKITER_READ_ONLY=false）")
             return 1

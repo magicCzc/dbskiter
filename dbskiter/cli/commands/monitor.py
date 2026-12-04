@@ -87,7 +87,6 @@ class MonitorCommand(BaseCommand):
     def execute(self) -> int:
         """执行监控命令"""
         from dbskiter.db_monitor.skill import MonitorSkill
-        from dbskiter.cli.config import Config
 
         skill = None
         try:

@@ -7,11 +7,12 @@ cli/commands/scheduler.py
 
 import json
 from argparse import ArgumentParser
-from datetime import datetime
-from typing import Any, Dict, Optional
+from pathlib import Path
+from typing import Optional
 
 from .base import BaseCommand
 from dbskiter.shared.utils import format_bytes
+from dbskiter.cli.readonly_middleware import ReadOnlyEnforcer
 
 
 class SchedulerCommand(BaseCommand):
@@ -41,7 +42,7 @@ class SchedulerCommand(BaseCommand):
 
         # backup 子命令 - 执行备份
         backup_parser = subparsers.add_parser("backup", help="执行备份")
-        backup_parser.add_argument("--type", choices=["full", "table", "incremental"], default="full", help="备份类型")
+        backup_parser.add_argument("--type", choices=["full", "table"], default="full", help="备份类型")
         backup_parser.add_argument("--compress", action="store_true", help="压缩备份")
         backup_parser.add_argument("--tables", help="指定表（逗号分隔）")
         backup_parser.add_argument("--output-dir", help="输出目录")
@@ -169,6 +170,17 @@ class SchedulerCommand(BaseCommand):
                         pass
 
         try:
+            # Demo 模式短路：避免实例化 SchedulerSkill（其 _init_storage 在 tmpdir 上会失败）
+            if getattr(self.args, "demo", False) and action in ("backup", "backup-restore", "backup-verify"):
+                from dbskiter.shared.mock_connector import MockConnector
+                if isinstance(self.connector, MockConnector):
+                    if action == "backup":
+                        return self._demo_backup_result(backup_type=getattr(self.args, "type", "full"), tables=getattr(self.args, "tables", None))
+                    elif action == "backup-verify":
+                        return self._demo_backup_result(backup_type="verify", tables=getattr(self.args, "file", None))
+                    elif action == "backup-restore":
+                        return self._demo_restore_result(file_path=getattr(self.args, "file", ""))
+
             skill = SchedulerSkill(self.connector)
 
             if self.output_mode != "rule":
@@ -226,6 +238,12 @@ class SchedulerCommand(BaseCommand):
 
     def _execute_backup(self, skill) -> int:
         """执行备份"""
+        # Demo 模式短路：避免走真实 backup 路径卡死
+        if getattr(self.args, "demo", False):
+            from dbskiter.shared.mock_connector import MockConnector
+            if isinstance(skill.connector, MockConnector):
+                return self._demo_backup_result(backup_type=self.args.type, tables=self.args.tables)
+
         tables = self.args.tables.split(",") if self.args.tables else None
         backup_type = self.args.type
         # 如果指定了表但未指定table类型, 自动切换
@@ -309,8 +327,58 @@ class SchedulerCommand(BaseCommand):
             self.output.error(f"错误: {result.get('error', '未知错误')}")
             return 1
 
+    def _demo_backup_result(self, backup_type: str, tables: Optional[str] = None) -> int:
+        """Demo 模式下的备份结果（避免走真实 backup 路径卡死）"""
+        from datetime import datetime
+        import hashlib
+
+        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+        backup_id = f"mock_{ts}"
+        table_list = tables.split(",") if tables else ["users", "orders", "products"]
+        # 模拟写入一个假备份文件
+        out_dir = Path("./backups")
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out_file = out_dir / f"mock_backup_{ts}.sql"
+        content = f"-- Mock backup generated at {ts}\n" + "\n".join(
+            f"-- Table {t}: 1000 rows (mock)" for t in table_list
+        )
+        out_file.write_text(content, encoding="utf-8")
+        file_size = out_file.stat().st_size
+        # 写 SHA256 边车
+        checksum = hashlib.sha256(content.encode()).hexdigest()
+        out_file.with_suffix(".sql.sha256").write_text(f"{checksum}  {out_file.name}\n", encoding="utf-8")
+
+        self.output.print(f"\n{'='*60}")
+        self.output.print(f"【演示模式】数据库备份（模拟）")
+        self.output.print(f"{'='*60}")
+        self.output.success(f"\n备份完成（演示）")
+        self.output.print(f"  备份ID: {backup_id}")
+        self.output.print(f"  类型: {backup_type}")
+        self.output.print(f"  表: {', '.join(table_list)}")
+        self.output.print(f"  文件: {out_file}")
+        self.output.print(f"  大小: {file_size} 字节")
+        self.output.print(f"  SHA256: {checksum[:16]}...")
+        self.output.info("\n注: 演示模式生成 mock 文件，不执行真实备份")
+        return 0
+
+    def _demo_restore_result(self, file_path: str) -> int:
+        """Demo 模式下的恢复结果"""
+        self.output.print(f"\n{'='*60}")
+        self.output.print(f"【演示模式】备份恢复（模拟）")
+        self.output.print(f"{'='*60}")
+        self.output.success(f"\n恢复完成（演示）")
+        self.output.print(f"  备份文件: {file_path}")
+        self.output.info("\n注: 演示模式不执行真实恢复")
+        return 0
+
     def _execute_restore(self, skill) -> int:
         """执行备份恢复"""
+        # Demo 模式短路
+        if getattr(self.args, "demo", False):
+            from dbskiter.shared.mock_connector import MockConnector
+            if isinstance(skill.connector, MockConnector):
+                return self._demo_restore_result(file_path=self.args.file)
+
         file_path = self.args.file
         target_db = getattr(self.args, "target_db", None)
 
@@ -474,10 +542,8 @@ class SchedulerCommand(BaseCommand):
 
     def _run_task_now(self, skill) -> int:
         """立即执行任务"""
-        from dbskiter.cli.readonly_middleware import is_readonly_mode
-
         # 只读模式下禁止立即执行任务（可能触发写操作）
-        if is_readonly_mode():
+        if ReadOnlyEnforcer.from_config().enabled:
             self.output.error("只读模式下禁止立即执行任务（任务可能包含写操作）")
             self.output.info("如需执行此操作，请关闭只读模式（设置DBSKITER_READ_ONLY=false）")
             return 1
@@ -662,7 +728,7 @@ class SchedulerCommand(BaseCommand):
         name = self.args.name
         desc = getattr(self.args, "desc", "")
 
-        workflow = skill.create_workflow(name, desc)
+        skill.create_workflow(name, desc)
 
         self.output.success(f"\n工作流 '{name}' 已创建")
         if desc:
@@ -708,10 +774,8 @@ class SchedulerCommand(BaseCommand):
 
     def _submit_workflow(self, skill) -> int:
         """提交执行工作流"""
-        from dbskiter.cli.readonly_middleware import is_readonly_mode
-
         # 只读模式下禁止提交工作流（可能触发写操作）
-        if is_readonly_mode():
+        if ReadOnlyEnforcer.from_config().enabled:
             self.output.error("只读模式下禁止提交工作流（工作流可能包含写操作）")
             self.output.info("如需执行此操作，请关闭只读模式（设置DBSKITER_READ_ONLY=false）")
             return 1

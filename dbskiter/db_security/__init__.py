@@ -24,8 +24,8 @@ db_security Skill - 统一入口（模块化重构版）
     - models.py - 数据模型和枚举（ErrorCode, Risk, SecurityConfig等）
     - utils.py - 工具类（PatternMatcher, RiskScorer, SecurityAuditor）
     - skill.py - 统一入口（SecuritySkill）
-    - sql_injection_detector_v2.py - SQL注入检测器
-    - sensitive_data_scanner_v2.py - 敏感数据扫描器
+    - sql_injection_detector.py - SQL注入检测器
+    - sensitive_data_scanner.py - 敏感数据扫描器
 
 核心功能:
 - SQL注入检测 - 基于AST深度分析
@@ -76,14 +76,6 @@ from .sensitive_data_scanner import (
     DataCategory as ScannerDataCategory,
 )
 
-# 向后兼容（V2 别名）
-from .sql_injection_detector_v2 import (
-    SQLInjectionDetectorV2,
-)
-from .sensitive_data_scanner_v2 import (
-    SensitiveDataScannerV2,
-)
-
 # 主Skill类
 from .skill import SecuritySkill
 
@@ -109,8 +101,12 @@ __all__ = [
     "ReportFormatter",
     "SecurityAuditor",
     # 检测器
-    "SQLInjectionDetectorV2",
-    "SensitiveDataScannerV2",
+    "SQLInjectionDetector",
+    "DetectorRiskLevel",
+    "DetectorInjectionType",
+    "SensitiveDataScanner",
+    "ScannerSensitivityLevel",
+    "ScannerDataCategory",
     # 主Skill类
     "SecuritySkill",
 ]

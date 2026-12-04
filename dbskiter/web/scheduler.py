@@ -11,10 +11,10 @@ dbskiter/web/scheduler.py
 
 import asyncio
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, List, Dict
 
-from fastapi import APIRouter, Query, HTTPException
+from fastapi import APIRouter, Depends, Query, HTTPException
 from pydantic import BaseModel
 
 try:
@@ -35,6 +35,7 @@ from .database import (
     create_alert,
 )
 from .connector_helper import run_skill
+from .auth import require_user
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
@@ -99,7 +100,7 @@ def execute_task(task_type: str, db_alias: str, task_id: str):
     APScheduler 在线程池中执行此函数，因此可以安全调用同步阻塞代码。
     """
     logger.info(f"执行任务 [{task_id}] {task_type} on {db_alias}")
-    start = datetime.utcnow()
+    start = datetime.now(timezone.utc)
 
     if task_type == "diagnose":
         result = run_skill(db_alias, _skill_class_diagnose(), "realtime_diagnose", threshold=5)
@@ -125,7 +126,7 @@ def execute_task(task_type: str, db_alias: str, task_id: str):
         except Exception as e:
             logger.error(f"采集失败: {e}")
 
-    elapsed = (datetime.utcnow() - start).total_seconds()
+    elapsed = (datetime.now(timezone.utc) - start).total_seconds()
     logger.info(f"任务完成 [{task_id}] {task_type} on {db_alias} ({elapsed:.1f}s)")
 
 
@@ -201,14 +202,16 @@ def _add_job_to_scheduler(task: ScheduledTask):
 
 
 @router.get("", response_model=dict)
-async def list_tasks():
+async def list_tasks(
+    _user: dict = Depends(require_user),
+):
     """列出所有定时任务"""
+    # 在 session 内提取所有属性（避免 detached instance 错误）
+    serialized = []
     with session_scope() as session:
         tasks = session.query(ScheduledTask).order_by(ScheduledTask.created_at.desc()).all()
-    return {
-        "success": True,
-        "tasks": [
-            {
+        for t in tasks:
+            serialized.append({
                 "id": t.id,
                 "name": t.name,
                 "task_type": t.task_type,
@@ -219,20 +222,23 @@ async def list_tasks():
                 "last_run": t.last_run.isoformat() if t.last_run else None,
                 "next_run": _get_next_run(t.cron_expr) if t.is_enabled else None,
                 "created_at": t.created_at.isoformat() if t.created_at else None,
-            }
-            for t in tasks
-        ],
-    }
+            })
+    return {"success": True, "tasks": serialized}
 
 
 @router.get("/types", response_model=dict)
-async def list_task_types():
+async def list_task_types(
+    _user: dict = Depends(require_user),
+):
     """列出支持的任务类型"""
     return {"success": True, "types": TASK_TYPES}
 
 
 @router.post("", response_model=dict)
-async def create_task(config: dict):
+async def create_task(
+    config: dict,
+    _user: dict = Depends(require_user),
+):
     """创建定时任务"""
     name = config.get("name", "").strip()
     task_type = config.get("task_type", "")
@@ -270,13 +276,17 @@ async def create_task(config: dict):
             )
         except Exception as e:
             logger.warning(f"调度任务失败: {e}")
+            return {"success": False, "id": task_id, "message": f"任务已保存但调度失败: {e}"}
 
     log_audit(None, "system", "create", f"task:{name}", f"创建定时任务 {name}")
     return {"success": True, "id": task_id, "message": f"任务 '{name}' 已创建"}
 
 
 @router.delete("/{task_id}", response_model=dict)
-async def delete_task(task_id: int):
+async def delete_task(
+    task_id: int,
+    _user: dict = Depends(require_user),
+):
     """删除定时任务"""
     with session_scope() as session:
         task = session.query(ScheduledTask).filter(ScheduledTask.id == task_id).first()
@@ -293,7 +303,10 @@ async def delete_task(task_id: int):
 
 
 @router.post("/{task_id}/toggle", response_model=dict)
-async def toggle_task(task_id: int):
+async def toggle_task(
+    task_id: int,
+    _user: dict = Depends(require_user),
+):
     """启用/禁用定时任务"""
     # 在 session 关闭前把需要的字段缓存到局部变量，避免 detached instance 错误
     task_name = ""
@@ -345,7 +358,7 @@ def _get_next_run(cron_expr: str) -> Optional[str]:
     """获取下次运行时间"""
     try:
         trigger = CronTrigger.from_crontab(cron_expr)
-        next_time = trigger.get_next_fire_time(None, datetime.utcnow())
+        next_time = trigger.get_next_fire_time(None, datetime.now(timezone.utc))
         return next_time.isoformat() if next_time else None
     except Exception:
         return None
