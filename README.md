@@ -28,13 +28,87 @@ dbskiter --demo diagnose realtime
 dbskiter --demo monitor health
 ```
 
+> 遇到 `dbskiter: command not found`？试 `python -m dbskiter ...` 或加 `~/.local/bin` 到 PATH
+
+## 🚀 5 分钟连上你的真实数据库
+
+### 1. 快速初始化（推荐新手）
+
+```bash
+# 进入你的项目目录
+mkdir mydb-ops && cd mydb-ops
+
+# 一键生成 demo 配置（后续可改为真实数据库）
+dbskiter init --quick
+
+# 立即试用（无数据库也能看界面）
+dbskiter --demo monitor health
+dbskiter --demo diagnose slow-queries
+dbskiter --demo security audit
+```
+
+### 2. 配置真实数据库
+
+编辑生成的 `.env` 文件：
+
+```bash
+# 默认数据库（无需别名）
+DB_DIALECT=mysql+pymysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_USER=reader           # 强烈建议用只读账号
+DB_PASSWORD=your_password
+DB_NAME=your_db
+
+# 多数据库场景（推荐用别名）
+DB_PROD_DIALECT=mysql+pymysql
+DB_PROD_HOST=192.168.1.100
+DB_PROD_USER=reader
+DB_PROD_PASSWORD=xxx
+DB_PROD_NAME=production
+```
+
+### 3. 一行命令连数据库
+
+```bash
+# 用默认数据库
+dbskiter monitor health
+
+# 用别名
+dbskiter --database=prod monitor health
+dbskiter --database=prod diagnose slow-queries --top=10
+dbskiter --database=prod security audit
+dbskiter --database=prod scheduler backup
+```
+
+### 4. 启用 Tab 补全（强烈推荐）
+
+```bash
+dbskiter shell-setup --auto
+# 重启 shell 生效，dbskiter <TAB> 会自动补全
+```
+
+### 5. （可选）打开 Web UI
+
+```bash
+dbskiter web
+# 浏览器打开 http://localhost:8000/ui
+# 默认账号：admin / admin123（**首次登录后请改密码**）
+```
+
+> ⚠️ 生产部署必须设置 `DBSKITER_JWT_SECRET` 强随机密钥，否则会拒绝启动：
+> ```bash
+> export DBSKITER_JWT_SECRET=$(python -c "import secrets; print(secrets.token_urlsafe(48))")
+> export DBSKITER_REQUIRE_JWT_SECRET=1
+> ```
+
 ## 🤖 与 AI 助手集成（2026 年最热玩法）
 
 让 Claude/Cursor/Trae 直接调度数据库能力：
 
 ```bash
-# 安装 MCP Server
-pip install dbskiter-mcp-server
+# 安装（MCP Server 已收编进主包，无需再装独立包）
+pip install "dbskiter[mcp]"
 
 # 配置 Claude Desktop (~/.config/claude/claude_desktop_config.json)
 ```
@@ -55,7 +129,8 @@ pip install dbskiter-mcp-server
 - "分析这条 SQL：`SELECT * FROM orders WHERE created_at > '2026-01-01'`"
 - "给我列出今天最慢的 5 个查询"
 
-**完整 MCP 配置与示例**：[AI集成指南](docs/guides/AI集成指南.md) · [MCP Server 仓库](https://github.com/magicCzc/dbskiter-mcp-server)
+**MCP 工具面收敛为 11 个安全工具**：SQL 执行默认只读、导出路径白名单、全程审计日志。
+完整配置与示例见 [AI集成指南](docs/guides/AI集成指南.md)。
 
 ---
 
@@ -149,7 +224,7 @@ dbskiter/
 └── shared/             # 跨 Skill 共享组件
     ├── database_connector.py   # SQLAlchemy 统一连接器
     ├── unified_connector.py    # JDBC/SQLAlchemy 适配
-    ├── mysql_aas_calculator_v2.py  # MySQL AAS 计算
+    ├── mysql_aas_calculator.py    # MySQL AAS 计算
     ├── slow_log_parser.py      # 慢查询日志解析
     ├── ai_context.py          # AI 上下文构建
     ├── prometheus_client.py   # Prometheus exporter
@@ -173,7 +248,7 @@ dbskiter/
 
 - 密码走 `MYSQL_PWD` / `PGPASSWORD` 环境变量，不进 `ps` 命令
 - SQL 注入防护：表名白名单 + 参数化 + 值转义
-- 审计日志：所有写操作不可变记录
+- 审计日志：所有写操作持久化记录（SQLite 存储，支持追溯查询）
 
 **启用只读模式**：`export DBSKITER_READ_ONLY=true`
 

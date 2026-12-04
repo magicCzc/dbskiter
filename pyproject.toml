@@ -73,10 +73,14 @@ web = [
     "werkzeug>=3.0.0",
     "apscheduler>=3.10.0",
 ]
+mcp = [
+    "mcp>=1.0.0",
+]
 
 [project.scripts]
 dbskiter = "dbskiter.cli.main:main"
 dbcli = "dbskiter.cli.main:main"
+dbskiter-mcp = "dbskiter.mcp_server.server:main"
 
 [project.urls]
 Homepage = "https://github.com/magicCzc/dbskiter"

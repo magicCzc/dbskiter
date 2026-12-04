@@ -15,7 +15,8 @@ User's natural language → AI parses intent → CLI executes → JSON output �
 ### 1. Install MCP Server
 
 ```bash
-pip install dbskiter-mcp-server
+# MCP Server is bundled in the main package since v3.1.0
+pip install "dbskiter[mcp]"
 ```
 
 ### 2. Configure Claude Desktop

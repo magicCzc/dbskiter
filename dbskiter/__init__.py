@@ -9,10 +9,10 @@ DBSKiter - 数据库AIOps运维助手
 
 作者：MagiCzc
 创建时间：2026-04-16
-最后修改：2026-06-17
+最后修改：2026-12-04
 """
 
-__version__ = "3.0.45"
+__version__ = "3.1.0"
 __all__ = [
     "DiagnoseSkill",
     "MonitorSkill",

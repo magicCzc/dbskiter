@@ -9,7 +9,7 @@ MySQL AAS计算器测试
 
 作者：AI Assistant
 创建时间：2026-04-24
-最后修改：2026-04-24 - 更新为V2版本
+最后修改：2026-12-04 - V2 死代码移除，测试重指到业务实际使用的 V1（MySQLAASCalculator）
 """
 import sys
 from pathlib import Path
@@ -19,8 +19,8 @@ import unittest
 from unittest.mock import Mock, MagicMock, patch
 from datetime import datetime, timedelta
 
-from dbskiter.shared.mysql_aas_calculator_v2 import (
-    MySQLAASCalculatorV2 as MySQLAASCalculator,
+from dbskiter.shared.mysql_aas_calculator import (
+    MySQLAASCalculator,
     AASMetrics,
     AASBottleneck,
     AASConfig,

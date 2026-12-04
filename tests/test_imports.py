@@ -83,12 +83,12 @@ def test_shared_imports():
         UnifiedConnector,
         QueryResult,
     )
-    from dbskiter.shared.mysql_aas_calculator_v2 import MySQLAASCalculatorV2
+    from dbskiter.shared.mysql_aas_calculator import MySQLAASCalculator
     from dbskiter.shared.aas_visualizer import AASVisualizer
     assert all([
         UnifiedConnector is not None,
         QueryResult is not None,
-        MySQLAASCalculatorV2 is not None,
+        MySQLAASCalculator is not None,
         AASVisualizer is not None,
     ])
 

@@ -33,7 +33,7 @@ from dbskiter.shared.unified_connector import UnifiedConnector
 from dbskiter.sql_master.security_executor import SecurityExecutor
 from dbskiter.sql_master.sql_parser import SQLParser, is_dangerous_without_where
 from dbskiter.config.security_config import SecurityLevel, get_security_policy
-from dbskiter.cli.readonly_middleware import ReadOnlyEnforcer, is_readonly_mode
+from dbskiter.cli.readonly_middleware import ReadOnlyEnforcer
 
 logger = logging.getLogger(__name__)
 
@@ -150,7 +150,7 @@ class MCPSecurityWrapper:
         sql = sql.strip()
 
         # 2. 只读模式检查（CLI层防护）
-        if is_readonly_mode():
+        if ReadOnlyEnforcer.from_config().enabled:
             enforcer = ReadOnlyEnforcer(enabled=True)
             allowed, reason = enforcer.check(sql)
             if not allowed:
@@ -250,9 +250,20 @@ class MCPSecurityWrapper:
         return os.getenv("DBSKITER_ENV", "production")
 
     def close(self):
-        """关闭资源"""
+        """关闭资源
+
+        IMPORTANT: SecurityExecutor 本身无 close 方法（v3.0 期间即缺失，
+        因该入口长期为死代码未暴露），需下钻到其持有的审计日志器关闭
+        SQLite 连接；其余组件（SQLParser/SecurityChecker）为无状态对象，
+        无需清理。
+        """
         if self.security_executor:
-            self.security_executor.close()
+            audit_logger = getattr(self.security_executor, "audit_logger", None)
+            if audit_logger is not None and hasattr(audit_logger, "close"):
+                try:
+                    audit_logger.close()
+                except Exception as e:
+                    logger.warning(f"审计日志器关闭失败: {e}")
         logger.info("MCPSecurityWrapper 已关闭")
 
     def __enter__(self):

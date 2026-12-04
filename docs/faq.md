@@ -306,11 +306,10 @@ dbskiter scheduler backup --type=full --parallel=4
 
 ### Q14: V2 模块会移除吗？
 
-**A**: 是的。v4.0（2026-12-31）会移除所有 V2 模块：
+**A**: 会。`dbskiter.shared.mysql_aas_calculator_v2` 已于 2026-12 提前移除（无真实消费者，业务统一使用 `dbskiter.shared.mysql_aas_calculator`）。其余 V2 模块计划在 v4.0（2026-12-31）移除：
 
 - `dbskiter.db_security.sensitive_data_scanner_v2`
 - `dbskiter.db_security.sql_injection_detector_v2`
-- `dbskiter.shared.mysql_aas_calculator_v2`
 - `dbskiter.sql_master.security_executor_v2`
 
 迁移指南：[v3 → v4 迁移](guides/migration-v3-to-v4.md)

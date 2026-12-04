@@ -280,7 +280,7 @@ DBSKiter 把所有命令的输出统一为 **AIEnvelope** 格式，供 AI 助手
 
 ### 5.4 MCP 集成
 
-[MCP Server](https://github.com/magicCzc/dbskiter-mcp-server) 把 DBSKiter 暴露为 MCP 工具，让 Claude Desktop 直接调用：
+MCP Server（v3.1.0 起收编为主包子包 `dbskiter.mcp_server`，安装 `pip install "dbskiter[mcp]"`）把 DBSKiter 暴露为 11 个安全工具，让 Claude Desktop 直接调用：
 
 ```json
 {

@@ -1,5 +1,5 @@
 """
-MySQL AAS (Average Active Sessions) 计算器 V2 - 企业级优化版
+MySQL AAS (Average Active Sessions) 计算器
 
 文件功能：计算MySQL数据库的AAS指标，识别性能瓶颈
 主要类：
@@ -9,6 +9,8 @@ MySQL AAS (Average Active Sessions) 计算器 V2 - 企业级优化版
     - AASPersistentStorage: 数据持久化存储
     - AASConfig: 配置管理
     - MySQLAASCalculator: AAS计算核心（线程安全、高性能）
+    NOTE: 本文件是 AAS 计算的唯一实现，原 _v2 并行版本已于
+    2026-12 移除（无真实消费者），勿再新建并行版本。
 
 优化特性：
 1. 线程安全 - 使用RLock和线程安全数据结构
@@ -21,7 +23,7 @@ MySQL AAS (Average Active Sessions) 计算器 V2 - 企业级优化版
 8. 配置外部化 - 支持环境变量和配置文件
 
 使用示例：
-    from dbskiter.shared.mysql_aas_calculator_v2 import MySQLAASCalculator, AASConfig
+    from dbskiter.shared.mysql_aas_calculator import MySQLAASCalculator, AASConfig
 
     # 配置
     config = AASConfig.from_env()
@@ -1016,7 +1018,7 @@ class MySQLAASCalculator:
     - 优雅降级（故障时返回默认值）
 
     使用示例：
-        >>> from dbskiter.shared.mysql_aas_calculator_v2 import (
+        >>> from dbskiter.shared.mysql_aas_calculator import (
         ...     MySQLAASCalculator, AASConfig
         ... )
         >>>

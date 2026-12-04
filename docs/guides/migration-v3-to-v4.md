@@ -18,7 +18,7 @@ DBSKiter v4.0 计划于 **2026-12-31** 发布，届时将移除 v3.0 标记为 d
 |------|------|----------|----------|
 | `dbskiter.db_security.sensitive_data_scanner_v2` | ⚠️ 已弃用 | v4.0 | 2026-12-31 |
 | `dbskiter.db_security.sql_injection_detector_v2` | ⚠️ 已弃用 | v4.0 | 2026-12-31 |
-| `dbskiter.shared.mysql_aas_calculator_v2` | ⚠️ 已弃用 | v4.0 | 2026-12-31 |
+| `dbskiter.shared.mysql_aas_calculator_v2` | ✅ 已移除（2026-12） | v4.0 | 已提前执行 |
 | `dbskiter.sql_master.security_executor_v2` | ⚠️ 已弃用 | v4.0 | 2026-12-31 |
 
 ---

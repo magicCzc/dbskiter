@@ -493,8 +493,26 @@ class SecurityExecutor:
         return result
 
     def _do_execute(self, sql: str, database: str) -> Dict[str, Any]:
-        """实际执行SQL"""
-        return self.connector.execute(sql, database=database)
+        """实际执行SQL并转换为标准结果字典
+
+        NOTE: UnifiedConnector.execute(sql, params) 不接受 database 参数
+        ——连接器在构造时已绑定目标库，database 仅用于审计上下文。
+        历史上此处误传 database=database 导致执行期 TypeError。
+
+        返回结构约定（两个消费方依赖）：
+        - _record_audit: 读取 row_count / execution_time（单位：秒）
+        - MCPSecurityWrapper: 直接作为最终响应返回给 MCP 客户端
+        """
+        result = self.connector.execute(sql)
+        return {
+            "success": True,
+            "sql": sql,
+            "row_count": result.row_count,
+            "columns": result.columns,
+            "rows": result.to_dict_list(),
+            "execution_time": result.execution_time_ms / 1000,
+            "affected_rows": result.affected_rows,
+        }
 
     def _log_blocked_operation(self, context: ExecutionContext, sql: str, check_result: Dict[str, Any]):
         """记录被拦截的操作"""

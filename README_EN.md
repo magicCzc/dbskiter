@@ -35,8 +35,8 @@ dbskiter --demo monitor health
 Let Claude/Cursor/Trae directly invoke database capabilities:
 
 ```bash
-# Install MCP Server
-pip install dbskiter-mcp-server
+# MCP Server is bundled in the main package since v3.1.0
+pip install "dbskiter[mcp]"
 ```
 
 ```json
@@ -149,7 +149,7 @@ dbskiter/
 └── shared/             # Cross-Skill shared components
     ├── database_connector.py   # SQLAlchemy unified connector
     ├── unified_connector.py    # JDBC/SQLAlchemy adapter
-    ├── mysql_aas_calculator_v2.py  # MySQL AAS calculation
+    ├── mysql_aas_calculator.py    # MySQL AAS calculation
     ├── slow_log_parser.py      # Slow query log parser
     ├── ai_context.py          # AI context builder
     ├── prometheus_client.py   # Prometheus exporter
